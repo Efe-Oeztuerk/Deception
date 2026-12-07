@@ -10,6 +10,7 @@ import { loadAssets } from './assets';
 import { sound } from './sound';
 import { Voice } from './voice';
 import { setupGuide } from './guide';
+import { setupAccount } from './account';
 import { Play } from './play';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -162,6 +163,11 @@ $('btn-create').addEventListener('click', () => {
   socket.emit('create', { name, model }, handleJoin);
 });
 $('btn-join').addEventListener('click', join);
+setupAccount(socket, {
+  joinLobby: (code) => { codeInput.value = code; join(); },
+  suggestName: (n) => { if (!nameInput.value.trim()) { nameInput.value = n.slice(0, 16); localStorage.setItem(NAME_KEY, nameInput.value); } },
+  toast: (t) => toast(t),
+});
 codeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
 nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') (codeInput.value ? join() : $('btn-create').click()); });
 function join() {

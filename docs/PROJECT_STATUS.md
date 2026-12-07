@@ -10,7 +10,7 @@ Stand: 07.12.2026 (M1–M7)
 | M4 – Sonderrollen | Hexe, Jäger, Detektiv, Nachtwächter, Alphawolf, Schattenwolf, Saboteur, Narr, Überlebender | Fertig, getestet |
 | M5 – Voice | WebRTC-Sprachchat nach Nähe, Versammlung, Rudel, Geister, Push-to-Talk | Fertig, Verbindung im Test bestätigt |
 | M6 – Grafik & Sound | KayKit-Modelle (CC0), 5 animierte Figuren, Sounds & Atmosphäre | Fertig |
-| M7 – Profil | Figurenwahl, lokale Statistik, Anleitung, PWA | Fertig (Konten über Supabase: offen) |
+| M7 – Profil | Figurenwahl, Statistik, Anleitung, PWA, Konten & Freunde (Supabase, Tabellen `deception_*` im Projekt okeyhane) | Fertig |
 
 ## Testergebnis M1
 

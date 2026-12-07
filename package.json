@@ -13,7 +13,8 @@
     "start": "tsx server/index.ts",
     "test": "tsx scripts/test-multiplayer.ts",
     "test:rules": "tsx scripts/test-rules.ts",
-    "test:game": "tsx scripts/test-game.ts"
+    "test:game": "tsx scripts/test-game.ts",
+    "test:accounts": "tsx scripts/test-accounts.ts"
   },
   "dependencies": {
     "express": "^4.21.2",

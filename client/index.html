@@ -33,6 +33,13 @@
             <button data-model="4">🧥<span>Kapuze</span></button>
           </div>
         </div>
+        <div id="account-bar" class="account-bar hidden">
+          <div id="acc-out" class="acc-row"><span class="acc-hint">Mit Konto: Level, Statistik &amp; Freunde</span><button id="btn-login" class="btn small">Anmelden</button></div>
+          <div id="acc-in" class="acc-row hidden">
+            <div class="acc-who"><b id="acc-name"></b><span id="acc-level"></span><div class="xpbar"><div id="acc-xp"></div></div></div>
+            <button id="btn-friends" class="btn small">👥 Freunde <span id="friends-badge" class="badge hidden"></span></button>
+          </div>
+        </div>
         <button id="btn-create" class="btn primary">Lobby erstellen</button>
         <div class="join-row">
           <input id="code-input" maxlength="4" placeholder="CODE" autocapitalize="characters" />
@@ -43,7 +50,32 @@
         <p class="hint">Mindestens 6 Spieler für eine Runde · bis zu 16 · fehlende Spieler mit Bots auffüllen</p>
         <p id="load-status" class="hint">Lade das Dorf … 0 %</p>
       </div>
-      <footer class="version">Meilenstein 1 · Dorf & Lobby</footer>
+      <footer class="version">Version 1.0</footer>
+    </section>
+
+    <!-- Anmelden / Registrieren -->
+    <section id="auth" class="overlay hidden">
+      <div class="overlay-card auth-card">
+        <div class="guide-tabs"><button data-mode="login" class="on">Anmelden</button><button data-mode="register">Registrieren</button></div>
+        <label class="field"><span>Benutzername</span><input id="auth-user" maxlength="20" autocomplete="username" placeholder="3–20 Zeichen" /></label>
+        <label class="field"><span>Passwort</span><input id="auth-pass" type="password" maxlength="72" autocomplete="current-password" placeholder="mindestens 6 Zeichen" /></label>
+        <p id="auth-error" class="error" role="alert"></p>
+        <button id="btn-auth" class="btn primary">Anmelden</button>
+        <button id="btn-auth-close" class="btn small">Abbrechen</button>
+      </div>
+    </section>
+
+    <!-- Profil & Freunde -->
+    <section id="friends" class="overlay hidden">
+      <div class="overlay-card friends-card">
+        <h2 id="prof-name"></h2>
+        <div id="prof-stats" class="prof-stats"></div>
+        <h3>Freunde</h3>
+        <div class="join-row"><input id="friend-input" class="plain" maxlength="20" placeholder="Benutzername" /><button id="btn-friend-add" class="btn">Hinzufügen</button></div>
+        <p id="friends-error" class="error" role="alert"></p>
+        <ul id="friends-list" class="friends-list"></ul>
+        <div class="row-btns"><button id="btn-logout" class="btn small danger">Abmelden</button><button id="btn-friends-close" class="btn small">Schließen</button></div>
+      </div>
     </section>
 
     <!-- HUD -->

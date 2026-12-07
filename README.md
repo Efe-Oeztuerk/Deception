@@ -30,6 +30,7 @@ Tags werden Aufgaben erledigt und sabotiert, nachts jagen die Wölfe, Meetings e
 - Serverautoritativ: Rollen, Kills, Aufgaben, Abstimmungen entscheidet nur der Server; Wölfe sind nachts auch im Netzwerkverkehr anonym, Geister unsichtbar
 - Sprachchat (WebRTC): nach Nähe, Versammlung für alle, Rudelfunk nachts, Geisterkanal; Push-to-Talk möglich
 - Text-Chat mit Kanälen, Reconnect innerhalb von 60 s, Host-Wechsel
+- Konten (Supabase): Level & XP, Statistik pro Rolle und Team, Freundesliste mit Online-Status und „Beitreten“ in die Lobby eines Freundes
 
 **Sonstiges**
 - Host-Einstellungen: Tempo-Presets, Wölfe, jede Sonderrolle an/aus, Aufgaben pro Spieler, Aufgaben-Sieg, Rollenaufdeckung, anonyme Abstimmung
@@ -62,6 +63,10 @@ docs/        Projektstatus und Planung
 3. Nach dem ersten Build ist das Spiel unter `https://deception-xxxx.onrender.com` erreichbar.
 4. Jeder Push auf `main` wird automatisch neu veröffentlicht.
 
+**Umgebungsvariablen in Render (Environment):**
+- `DECEPTION_SECRET` – schaltet Konten & Freunde ein (Wert vom Entwickler; ohne ihn läuft das Spiel ohne Konten)
+- optional `TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL` – TURN-Server für den Sprachchat in strengen Netzen (z. B. kostenlos bei metered.ca)
+
 Hinweis Free-Plan: Der Dienst schläft nach ca. 15 Minuten ohne Besucher ein; der erste Aufruf danach dauert bis zu einer Minute.
 
 ## Lokal starten (optional)
@@ -74,13 +79,14 @@ npm test           # Multiplayer-Test gegen den laufenden Server
 npm run test:rules # Regeltests (Töten, Häuser, Wächter, Seher, Abstimmung, Sieg)
 DECEPTION_TEST=1 npm start   # Server mit 2-Sekunden-Phasen, dann:
 npm run test:game  # komplette Runde mit Bots
+npm run test:accounts # Konten & Freunde gegen eine nachgebaute Datenbank
 ```
 
 ## Grenzen & Ideen für später
 
-- Sprachchat läuft Peer-to-Peer über STUN. Hinter sehr strengen Firmen-/Uni-Netzen kann ein TURN-Server nötig sein. Die Kanalregeln setzt der Client um – für Wettbewerbe wäre ein Voice-Server (SFU) sicherer.
-- Häuser haben (noch) keinen begehbaren Innenraum.
-- Konten/Freunde über Supabase und ein Sichtfilter hinter Wänden sind vorbereitet, aber nicht umgesetzt.
+- Sprachchat läuft Peer-to-Peer. Jeder Browser schickt seine Stimme nur an Spieler, die sie gerade hören dürfen; in sehr strengen Netzen braucht es einen TURN-Server (siehe oben). Bei sehr vielen Sprechern wäre ein Voice-Server (SFU) effizienter.
+- Balance (Zeiten, Abklingzeiten, Rollenverteilung) muss mit echten Runden feinjustiert werden.
+- Sichtfilter hinter Wänden (gegen Wallhacks) ist nicht umgesetzt.
 
 ## Lizenzen
 

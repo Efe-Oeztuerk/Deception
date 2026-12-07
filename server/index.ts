@@ -8,7 +8,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Server, type Socket } from 'socket.io';
 import { MAX_PLAYERS, SNAPSHOT_RATE } from '../shared/constants';
-import type { ClientToServer, JoinResponse, ServerToClient } from '../shared/protocol';
+import type { ClientToServer, FriendEntry, GameOverMsg, JoinResponse, ServerToClient } from '../shared/protocol';
+import { ROLES } from '../shared/game';
+import { AccountError, accounts, accountsEnabled } from './accounts';
 import { BOT_NAMES, Game } from './game';
 import { RoomManager, type Player, type Room } from './rooms';
 
@@ -46,7 +48,10 @@ function gameOf(room: Room): Game {
   let g = games.get(room);
   if (!g) {
     g = new Game(room, {
-      room: (ev, data) => io.to(room.code).emit(ev as 'state', data as never),
+      room: (ev, data) => {
+        io.to(room.code).emit(ev as 'state', data as never);
+        if (ev === 'gameover') recordGameOver(room, data as GameOverMsg);
+      },
       player: (id, ev, data) => {
         const sid = room.players.get(id)?.socketId;
         if (sid) io.to(sid).emit(ev as 'state', data as never);
@@ -57,7 +62,7 @@ function gameOf(room: Room): Game {
   return g;
 }
 
-interface SocketData { roomCode?: string; playerId?: string }
+interface SocketData { roomCode?: string; playerId?: string; accountId?: string; username?: string; accHits?: number[] }
 type GameSocket = Socket<ClientToServer, ServerToClient, Record<string, never>, SocketData>;
 
 function welcome(socket: GameSocket, room: Room, p: Player): JoinResponse {
@@ -108,7 +113,131 @@ function leaveCurrent(socket: GameSocket, hard: boolean) {
   manager.cleanup();
 }
 
+// ---------- Konten ----------
+/** Wer ist mit welchem Konto online? accountId → Socket-IDs */
+const online = new Map<string, Set<string>>();
+
+function bindAccount(socket: GameSocket, id: string, username: string) {
+  unbindAccount(socket);
+  socket.data.accountId = id;
+  socket.data.username = username;
+  let set = online.get(id);
+  if (!set) online.set(id, (set = new Set()));
+  set.add(socket.id);
+}
+function unbindAccount(socket: GameSocket) {
+  const id = socket.data.accountId;
+  if (!id) return;
+  const set = online.get(id);
+  set?.delete(socket.id);
+  if (set && set.size === 0) online.delete(id);
+  socket.data.accountId = undefined;
+  socket.data.username = undefined;
+}
+/** Höchstens 8 Konto-Versuche pro Minute und Verbindung */
+function limited(socket: GameSocket): boolean {
+  const now = Date.now();
+  const hits = (socket.data.accHits ?? []).filter((t) => now - t < 60_000);
+  hits.push(now);
+  socket.data.accHits = hits;
+  return hits.length > 8;
+}
+const errText = (e: unknown) => (e instanceof AccountError ? e.message : 'Unbekannter Fehler.');
+const cleanName = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 20) : '');
+const cleanPass = (v: unknown) => (typeof v === 'string' ? v.slice(0, 72) : '');
+
+function presenceOf(accountId: string): { online: boolean; lobby: string | null } {
+  const sids = online.get(accountId);
+  if (!sids?.size) return { online: false, lobby: null };
+  for (const sid of sids) {
+    const code = io.sockets.sockets.get(sid)?.data.roomCode;
+    const room = manager.get(code);
+    if (room && gameOf(room).phase === 'lobby' && room.players.size < MAX_PLAYERS) return { online: true, lobby: room.code };
+  }
+  return { online: true, lobby: null };
+}
+
+function recordGameOver(room: Room, g: GameOverMsg) {
+  if (!accountsEnabled) return;
+  for (const r of g.roles) {
+    const p = room.players.get(r.id);
+    if (!p || p.isBot || !p.socketId) continue;
+    const sock = io.sockets.sockets.get(p.socketId);
+    const acc = sock?.data.accountId;
+    if (!sock || !acc) continue;
+    const team = ROLES[r.role].team;
+    const won = g.extraWinners.includes(r.id) || (g.winner === 'jester' ? r.role === 'jester' : team === g.winner && r.role !== 'jester');
+    const gained = 30 + (won ? 100 : 0) + (r.alive ? 20 : 0);
+    accounts.recordGame(acc, won, r.alive, r.role, team)
+      .then((profile) => sock.emit('acc:profile', { ...profile, gained }))
+      .catch((e) => console.error('Statistik speichern fehlgeschlagen', errText(e)));
+  }
+}
+
 io.on('connection', (socket: GameSocket) => {
+  socket.on('acc:status', (cb) => { if (typeof cb === 'function') cb({ enabled: accountsEnabled }); });
+
+  socket.on('acc:register', async (data, cb) => {
+    if (typeof cb !== 'function') return;
+    if (limited(socket)) return cb({ ok: false, error: 'Zu viele Versuche – warte kurz.' });
+    try {
+      const s = await accounts.register(cleanName(data?.username), cleanPass(data?.password));
+      bindAccount(socket, s.profile.id, s.profile.username);
+      cb({ ok: true, token: s.token, profile: s.profile });
+    } catch (e) { cb({ ok: false, error: errText(e) }); }
+  });
+
+  socket.on('acc:login', async (data, cb) => {
+    if (typeof cb !== 'function') return;
+    if (limited(socket)) return cb({ ok: false, error: 'Zu viele Versuche – warte kurz.' });
+    try {
+      const s = await accounts.login(cleanName(data?.username), cleanPass(data?.password));
+      bindAccount(socket, s.profile.id, s.profile.username);
+      cb({ ok: true, token: s.token, profile: s.profile });
+    } catch (e) { cb({ ok: false, error: errText(e) }); }
+  });
+
+  socket.on('acc:resume', async (data, cb) => {
+    if (typeof cb !== 'function' || typeof data?.token !== 'string') return;
+    try {
+      const profile = await accounts.resume(data.token.slice(0, 100));
+      bindAccount(socket, profile.id, profile.username);
+      cb({ ok: true, profile });
+    } catch (e) { cb({ ok: false, error: errText(e) }); }
+  });
+
+  socket.on('acc:logout', (data) => {
+    unbindAccount(socket);
+    if (typeof data?.token === 'string') accounts.logout(data.token.slice(0, 100)).catch(() => {});
+  });
+
+  socket.on('friends:list', async (cb) => {
+    if (typeof cb !== 'function') return;
+    const acc = socket.data.accountId;
+    if (!acc) return cb({ ok: false, error: 'Bitte melde dich zuerst an.' });
+    try {
+      const list = await accounts.friendList(acc);
+      const friends: FriendEntry[] = list.map((f) => ({ ...f, ...(f.status === 'accepted' ? presenceOf(f.id) : { online: false, lobby: null }) }));
+      friends.sort((a, b) => Number(b.online) - Number(a.online) || a.username.localeCompare(b.username));
+      cb({ ok: true, friends });
+    } catch (e) { cb({ ok: false, error: errText(e) }); }
+  });
+
+  socket.on('friends:add', async (data, cb) => {
+    if (typeof cb !== 'function') return;
+    const acc = socket.data.accountId;
+    if (!acc) return cb({ ok: false, error: 'Bitte melde dich zuerst an.' });
+    if (limited(socket)) return cb({ ok: false, error: 'Zu viele Anfragen – warte kurz.' });
+    try { await accounts.friendAdd(acc, cleanName(data?.username)); cb({ ok: true }); } catch (e) { cb({ ok: false, error: errText(e) }); }
+  });
+
+  socket.on('friends:remove', async (data, cb) => {
+    if (typeof cb !== 'function') return;
+    const acc = socket.data.accountId;
+    if (!acc || typeof data?.id !== 'string') return cb({ ok: false, error: 'Bitte melde dich zuerst an.' });
+    try { await accounts.friendRemove(acc, data.id); cb({ ok: true }); } catch (e) { cb({ ok: false, error: errText(e) }); }
+  });
+
   socket.on('create', (data, cb) => {
     if (typeof cb !== 'function') return;
     leaveCurrent(socket, true);
@@ -233,7 +362,7 @@ io.on('connection', (socket: GameSocket) => {
   });
 
   socket.on('leave', () => leaveCurrent(socket, true));
-  socket.on('disconnect', () => leaveCurrent(socket, false));
+  socket.on('disconnect', () => { unbindAccount(socket); leaveCurrent(socket, false); });
 });
 
 // Spiel- und Snapshot-Schleife

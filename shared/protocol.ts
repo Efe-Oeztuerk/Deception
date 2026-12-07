@@ -150,6 +150,25 @@ export type ActionMsg =
   | { type: 'sabotage'; id: SabotageId }
   | { type: 'repair'; station: number; holding: boolean };
 
+export interface AccountProfile {
+  id: string; username: string; xp: number; games: number; wins: number; survived: number;
+  stats: { roles?: Record<string, number>; teams?: Record<string, { games: number; wins: number }> };
+  created_at?: string;
+}
+export interface FriendEntry {
+  id: string; username: string; xp: number;
+  status: 'pending' | 'accepted';
+  incoming: boolean; // Anfrage kam vom anderen
+  online: boolean;
+  lobby: string | null; // Code einer offenen Lobby, in der der Freund gerade ist
+}
+export type AccResponse = { ok: true; token?: string; profile: AccountProfile } | { ok: false; error: string };
+export type OkResponse = { ok: true } | { ok: false; error: string };
+
+/** Level aus Erfahrungspunkten: 100, 400, 900 … XP für Level 2, 3, 4 … */
+export const levelOf = (xp: number) => Math.floor(Math.sqrt(Math.max(0, xp) / 100)) + 1;
+export const xpForLevel = (lvl: number) => (lvl - 1) ** 2 * 100;
+
 export interface ClientToServer {
   create: (data: { name: string; model?: number }, cb: (r: JoinResponse) => void) => void;
   join: (data: { code: string; name: string; model?: number }, cb: (r: JoinResponse) => void) => void;
@@ -164,6 +183,14 @@ export interface ClientToServer {
   vote: (target: string) => void; // Spieler-ID oder 'skip'
   voice: (on: boolean) => void;
   rtc: (msg: { to: string; data: unknown }) => void;
+  'acc:status': (cb: (r: { enabled: boolean }) => void) => void;
+  'acc:register': (data: { username: string; password: string }, cb: (r: AccResponse) => void) => void;
+  'acc:login': (data: { username: string; password: string }, cb: (r: AccResponse) => void) => void;
+  'acc:resume': (data: { token: string }, cb: (r: AccResponse) => void) => void;
+  'acc:logout': (data: { token: string }) => void;
+  'friends:list': (cb: (r: { ok: true; friends: FriendEntry[] } | { ok: false; error: string }) => void) => void;
+  'friends:add': (data: { username: string }, cb: (r: OkResponse) => void) => void;
+  'friends:remove': (data: { id: string }, cb: (r: OkResponse) => void) => void;
 }
 
 export interface ServerToClient {
@@ -178,4 +205,5 @@ export interface ServerToClient {
   event: (e: GameEvent) => void;
   gameover: (g: GameOverMsg) => void;
   rtc: (msg: { from: string; data: unknown }) => void;
+  'acc:profile': (p: AccountProfile & { gained: number }) => void;
 }
