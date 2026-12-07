@@ -15,6 +15,7 @@ import { REPAIR_RANGE, SABOTAGES, TASKS, TASK_RANGE } from '../../shared/tasks';
 import type { Game } from './game';
 import { MiniGame } from './minigame';
 import { MiniMap, type MapMarker } from './minimap';
+import { sound } from './sound';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -37,13 +38,21 @@ export class Play {
   private revealUntil = 0;
   private myVote: string | null = null;
   private hunterPrompted = false;
+  private lastAlive: boolean | null = null;
+  private lastDone = -1;
+  private lastSabotage: string | null = null;
 
   constructor(private socket: Sock, private game: Game, private toast: (t: string, kind?: string) => void, private onOverlayChange: () => void) {
     socket.on('state', (s) => this.onState(s));
     socket.on('you', (p) => {
       const hadRole = !!this.you?.role;
       this.you = p;
-      if (!hadRole && p.role && this.phase === 'reveal') this.showReveal(this.state ? this.state.endsAt - this.game.serverNow() : 6000);
+      if (!hadRole && p.role && this.phase === 'reveal') { this.showReveal(this.state ? this.state.endsAt - this.game.serverNow() : 6000); sound.reveal(isWolf(p.role)); }
+      if (this.you && p.alive === false && this.lastAlive === true && this.inRound) sound.kill();
+      this.lastAlive = p.alive;
+      const doneNow = p.tasks.filter((t) => t.step >= (TASKS.find((d) => d.id === t.id)?.steps.length ?? 99)).length;
+      if (doneNow > this.lastDone && this.lastDone >= 0) sound.chime();
+      this.lastDone = doneNow;
       if (p.hunterUntil > this.game.serverNow() && !this.hunterPrompted) { this.hunterPrompted = true; this.openHunter(); }
       if (!p.hunterUntil) this.hunterPrompted = false;
       this.renderYou();
@@ -104,6 +113,9 @@ export class Play {
     this.lastPhase = s.phase;
     this.game.setPhase(s.phase);
     if (prev !== s.phase) this.onPhaseChange(s.phase);
+    const sab = s.sabotage?.id ?? null;
+    if (sab && sab !== this.lastSabotage) sound.alarm();
+    this.lastSabotage = sab;
     this.renderMeeting();
     this.renderLobbySettings();
     this.renderYou();
@@ -112,6 +124,10 @@ export class Play {
 
   private onPhaseChange(phase: Phase) {
     this.closePicker();
+    if (phase === 'reveal') { this.lastDone = -1; this.lastAlive = null; }
+    if (phase === 'dusk' || phase === 'discussion') sound.bell();
+    if (phase === 'night') sound.howl();
+    sound.setAmbience(phase === 'night' ? 'night' : phase === 'dusk' ? 'dusk' : ['discussion', 'voting', 'result', 'morning'].includes(phase) ? 'meeting' : phase === 'gameover' ? 'off' : 'day');
     if (phase === 'reveal') this.you = null;
     if (phase !== 'day' && phase !== 'dusk' && this.you?.alive) this.minigame.close();
     if (phase === 'lobby') { $('gameover').classList.add('hidden'); $('btn-role').classList.add('hidden'); }
@@ -527,7 +543,12 @@ export class Play {
 
   // ---------- Ereignisse ----------
   private onEvent(e: GameEvent) {
-    if (e.kind === 'ping' && e.x !== undefined && e.z !== undefined) this.game.addPing(e.x, e.z, 6);
+    if (e.kind === 'ping' && e.x !== undefined && e.z !== undefined) { this.game.addPing(e.x, e.z, 6); sound.alarm(); }
+    if (e.kind === 'noise') {
+      const pos = e.x !== undefined && e.z !== undefined ? { x: e.x, z: e.z } : undefined;
+      if (e.text.includes('Krachen')) sound.crash(pos); else sound.scream(pos);
+    }
+    if (e.kind === 'good') sound.chime();
     this.toast(e.text, e.kind === 'ping' ? 'warn' : e.kind);
     window.dispatchEvent(new CustomEvent('deception:event', { detail: e }));
   }
@@ -556,6 +577,7 @@ export class Play {
     $('meeting').classList.add('hidden');
     if (document.pointerLockElement) document.exitPointerLock();
     this.onOverlayChange();
+    sound.victory(won || extraMe);
     window.dispatchEvent(new CustomEvent('deception:gameover', { detail: { won: won || extraMe, role: this.you?.role, alive: this.you?.alive, winner: g.winner } }));
   }
 

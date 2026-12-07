@@ -13,6 +13,7 @@ export interface RosterEntry {
   connected: boolean;
   houseId: number;
   isBot: boolean;
+  model: number; // Charaktermodell 0..4
 }
 
 export interface JoinResult {
@@ -149,8 +150,8 @@ export type ActionMsg =
   | { type: 'repair'; station: number; holding: boolean };
 
 export interface ClientToServer {
-  create: (data: { name: string }, cb: (r: JoinResponse) => void) => void;
-  join: (data: { code: string; name: string }, cb: (r: JoinResponse) => void) => void;
+  create: (data: { name: string; model?: number }, cb: (r: JoinResponse) => void) => void;
+  join: (data: { code: string; name: string; model?: number }, cb: (r: JoinResponse) => void) => void;
   rejoin: (data: { code: string; token: string }, cb: (r: JoinResponse) => void) => void;
   input: (data: InputMsg) => void;
   chat: (text: string) => void;

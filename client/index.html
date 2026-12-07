@@ -19,13 +19,23 @@
           <span>Dein Name</span>
           <input id="name-input" maxlength="16" autocomplete="nickname" placeholder="z. B. Efe" />
         </label>
+        <div class="field"><span>Deine Figur</span>
+          <div id="char-select" class="char-select">
+            <button data-model="0">🛡️<span>Ritter</span></button>
+            <button data-model="1">🪓<span>Barbar</span></button>
+            <button data-model="2">🔮<span>Magier</span></button>
+            <button data-model="3">🗡️<span>Schurke</span></button>
+            <button data-model="4">🧥<span>Kapuze</span></button>
+          </div>
+        </div>
         <button id="btn-create" class="btn primary">Lobby erstellen</button>
         <div class="join-row">
           <input id="code-input" maxlength="4" placeholder="CODE" autocapitalize="characters" />
           <button id="btn-join" class="btn">Beitreten</button>
         </div>
         <p id="menu-error" class="error" role="alert"></p>
-        <p class="hint">Mindestens 6 Spieler für eine Runde · bis zu 16</p>
+        <p class="hint">Mindestens 6 Spieler für eine Runde · bis zu 16 · fehlende Spieler mit Bots auffüllen</p>
+        <p id="load-status" class="hint">Lade das Dorf … 0 %</p>
       </div>
       <footer class="version">Meilenstein 1 · Dorf & Lobby</footer>
     </section>
@@ -165,6 +175,8 @@
           <span>Sichtfeld (FOV) <b id="fov-val"></b></span>
           <input id="fov" type="range" min="70" max="110" step="1" value="80" />
         </label>
+        <label class="field"><span>Lautstärke <b id="vol-val"></b></span><input id="vol" type="range" min="0" max="1" step="0.05" value="0.8" /></label>
+        <label class="field"><span>Atmosphäre & Musik <b id="amb-val"></b></span><input id="amb" type="range" min="0" max="1" step="0.05" value="0.5" /></label>
         <label class="check"><input id="bob" type="checkbox" checked /> Kopfwackeln</label>
         <label class="check"><input id="shadows" type="checkbox" checked /> Schatten</label>
         <button id="btn-resume" class="btn primary">Weiterspielen</button>

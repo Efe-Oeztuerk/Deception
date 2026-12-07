@@ -2,6 +2,7 @@
 // Bewusst einfache Low-Poly-Formen (Graybox); echte 3D-Modelle ersetzen sie später.
 
 import * as THREE from 'three';
+import { instanceModel, modelHeight, placeModel, type Assets } from './assets';
 import {
   BUILDINGS, CIRCLES, PIER, PLAZA, ROADS, WATER, WORLD_HALF, type Building, type Rect,
 } from '../../shared/map';
@@ -55,7 +56,32 @@ export interface World {
   lampMat: THREE.MeshBasicMaterial;
 }
 
-export function buildWorld(scene: THREE.Scene): World {
+/** Welches Modell steht für welchen Gebäudetyp? */
+function modelFor(b: Building): { name: string; rot: number; fill?: number; maxH?: number } | null {
+  const face = (x: number) => (x < 0 ? Math.PI / 2 : -Math.PI / 2); // Front (+Z) zur Straße drehen
+  switch (b.kind) {
+    case 'house': {
+      const id = b.houseId ?? 0;
+      const variant = id % 2 === 0 ? 'A' : 'B';
+      const color = ['red', 'blue', 'green', 'yellow'][Math.floor(id / 2) % 4];
+      return { name: `building_home_${variant}_${color}`, rot: face(b.x), fill: 1.15 };
+    }
+    case 'townhall': return { name: 'building_tavern_blue', rot: 0, fill: 1.1 };
+    case 'stall': return { name: b.id === 'stall-1' ? 'building_market_red' : 'building_market_blue', rot: Math.PI, fill: 1.4 };
+    case 'smithy': return { name: 'building_blacksmith_red', rot: -Math.PI / 2, fill: 1.15 };
+    case 'mill': return { name: 'building_windmill_red', rot: -Math.PI / 2, fill: 1.2 };
+    case 'sawmill': return { name: 'building_lumbermill_red', rot: Math.PI, fill: 1.1 };
+    case 'lumberhut': return { name: 'building_lumbermill_green', rot: Math.PI, fill: 1.2 };
+    case 'church': return { name: 'building_church_red', rot: Math.PI / 2, fill: 1.1 };
+    case 'tower': return { name: b.id === 'churchtower' ? 'building_tower_A_red' : 'building_tower_B_red', rot: 0, fill: 1.3 };
+    case 'lighthouse': return { name: 'building_tower_A_blue', rot: 0, fill: 1.3 };
+    case 'barn': return { name: 'building_barracks_yellow', rot: -Math.PI / 2, fill: 1.1 };
+    case 'hut': return { name: 'tent', rot: Math.PI, fill: 1.2 };
+    default: return null;
+  }
+}
+
+export function buildWorld(scene: THREE.Scene, assets: Assets | null = null): World {
   const group = new THREE.Group();
   scene.add(group);
 
@@ -86,11 +112,28 @@ export function buildWorld(scene: THREE.Scene): World {
   const windowMat = new THREE.MeshLambertMaterial({ color: 0x3a3a3a, emissive: 0x000000 });
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xffd27a });
 
-  for (const b of BUILDINGS) group.add(buildBuilding(b, windowMat, lampMat));
+  for (const b of BUILDINGS) {
+    const m = assets ? modelFor(b) : null;
+    const gltf = m ? assets!.get(m.name) : undefined;
+    if (m && gltf) {
+      const obj = placeModel(gltf.scene, b.x, b.z, b.w, b.d, m.rot, m.fill ?? 1, m.maxH);
+      group.add(obj);
+      if (b.kind === 'house') group.add(housePlate(b));
+      if (b.kind === 'lighthouse') {
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.7, 12, 8), lampMat);
+        const top = new THREE.Box3().setFromObject(obj).max.y;
+        lamp.position.set(b.x, top + 0.6, b.z);
+        group.add(lamp);
+      }
+    } else group.add(buildBuilding(b, windowMat, lampMat));
+  }
+  if (assets) group.add(buildDecorations(assets));
 
   // Brunnen, Heu, Bäume
   for (const c of CIRCLES) {
-    if (c.kind === 'well') group.add(buildWell(c.x, c.z, c.r));
+    const wellModel = assets?.get('building_well_blue');
+    if (c.kind === 'well' && wellModel) group.add(placeModel(wellModel.scene, c.x, c.z, c.r * 2.1, c.r * 2.1, 0, 1, 3.4));
+    else if (c.kind === 'well') group.add(buildWell(c.x, c.z, c.r));
     if (c.kind === 'hay') {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(c.r, c.r, c.h, 10), mat(0xd9b45a));
       m.position.set(c.x, c.h / 2, c.z);
@@ -98,8 +141,14 @@ export function buildWorld(scene: THREE.Scene): World {
       group.add(m);
     }
   }
-  group.add(buildTrees(CIRCLES.filter((c) => c.kind === 'tree').map((c) => ({ x: c.x, z: c.z, h: c.h }))));
-  group.add(buildBorderForest());
+  const trees = CIRCLES.filter((c) => c.kind === 'tree').map((c) => ({ x: c.x, z: c.z, h: c.h }));
+  if (assets?.get('tree_single_A') && assets.get('tree_single_B')) {
+    group.add(buildModelTrees(assets, trees));
+    group.add(buildModelBorder(assets));
+  } else {
+    group.add(buildTrees(trees));
+    group.add(buildBorderForest());
+  }
 
   return { group, windowMat, lampMat };
 }
@@ -266,4 +315,98 @@ function buildBorderForest(): THREE.Group {
     pts.push({ x, z, h: 6 + rnd() * 5 });
   }
   return buildTrees(pts);
+}
+
+/** Hausnummer auf einem Pfosten neben der Tür (passt zu jedem Hausmodell). */
+function housePlate(b: Building): THREE.Group {
+  const g = new THREE.Group();
+  const sx = b.x < 0 ? 1 : -1;
+  const px = b.x + sx * (b.w / 2 + 0.35), pz = b.z + 1.6;
+  g.add(box(0.12, 1.6, 0.12, 0x5a4636, px, 0.8, pz));
+  const plate = numberPlate((b.houseId ?? 0) + 1, px + sx * 0.08, 1.55, pz, sx);
+  plate.scale.setScalar(1.3);
+  g.add(plate);
+  return g;
+}
+
+function buildModelTrees(assets: Assets, list: { x: number; z: number; h: number }[]): THREE.Group {
+  const g = new THREE.Group();
+  const kinds = ['tree_single_A', 'tree_single_B'];
+  kinds.forEach((k, ki) => {
+    const src = assets.get(k)!.scene;
+    const base = 1 / modelHeight(src);
+    const items = list.filter((_, i) => i % kinds.length === ki).map((t) => ({ x: t.x, z: t.z, s: t.h, r: t.h * 13 }));
+    g.add(instanceModel(src, items, base));
+  });
+  return g;
+}
+
+/** Waldgürtel und Berge rund um das Dorf. */
+function buildModelBorder(assets: Assets): THREE.Group {
+  const g = new THREE.Group();
+  let seed = 42;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const ring: { x: number; z: number; s: number; r: number }[][] = [[], [], []];
+  for (let i = 0; i < 260; i++) {
+    const side = i % 4;
+    const along = (rnd() - 0.5) * (WORLD_HALF * 2 + 30);
+    const depth = WORLD_HALF + 2 + rnd() * 14;
+    let x = 0, z = 0;
+    if (side === 0) { x = along; z = -depth; }
+    if (side === 1) { x = along; z = depth; }
+    if (side === 2) { x = -depth; z = along; }
+    if (side === 3) { x = depth; z = along; }
+    if (z > 55 && x < -5) continue;
+    ring[i % 3].push({ x, z, s: 7 + rnd() * 5, r: rnd() * 6.28 });
+  }
+  const kinds = ['trees_A_large', 'trees_B_large', 'trees_A_medium'];
+  kinds.forEach((k, i) => {
+    const m = assets.get(k);
+    if (m) g.add(instanceModel(m.scene, ring[i], 1 / modelHeight(m.scene)));
+  });
+  // Berge in der Ferne
+  const mountains = ['mountain_A_grass_trees', 'mountain_B_grass_trees', 'mountain_C_grass_trees'];
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + rnd() * 0.2;
+    const r = 125 + rnd() * 20;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (z > 60 && x < 10 && x > -100) continue; // Meer
+    const m = assets.get(mountains[i % 3]);
+    if (!m) continue;
+    const o = placeModel(m.scene, x, z, 46, 46, rnd() * 6.28, 1, 26);
+    o.traverse((c) => { (c as THREE.Mesh).castShadow = false; });
+    g.add(o);
+  }
+  return g;
+}
+
+/** Kleinkram: Fässer, Kisten, Zäune, Holz, Steine – nur Optik, kein Hindernis. */
+function buildDecorations(assets: Assets): THREE.Group {
+  const g = new THREE.Group();
+  const put = (name: string, x: number, z: number, size: number, rot = 0) => {
+    const m = assets.get(name);
+    if (m) g.add(placeModel(m.scene, x, z, size, size, rot, 1));
+  };
+  // Markt
+  put('barrel', 11.5, 7.6, 0.9); put('barrel', 12.3, 8.3, 0.9); put('crate_A_big', -11.6, 7.8, 1.1, 0.3); put('sack', -6.8, 8.2, 0.8);
+  put('flag_red', -14, -6.2, 1.2);
+  // Werkstatt
+  put('resource_lumber', -40.5, -59, 2.2, 0.2); put('resource_lumber', -32, -54, 2, 1.2); put('wheelbarrow', -50.5, -61, 1.6, 0.8);
+  put('barrel', -53, -55.5, 0.9); put('bucket_water', -52.8, -60.6, 0.6);
+  // Hafen
+  put('crate_A_big', -24, 49.5, 1.2); put('crate_B_small', -23, 50.6, 0.8, 0.5); put('barrel', -36.2, 50, 0.9); put('pallet', -26, 49, 1.4);
+  put('barrel', -42.2, 58.7, 0.8); put('sack', -55, 49.5, 0.8);
+  // Bauernhof
+  for (let i = 0; i < 6; i++) put('fence_wood_straight', 51 + i * 2.1, 12.5, 2.2, 0);
+  put('wheelbarrow', 50.2, -2.5, 1.6, -0.6); put('sack', 51, 10.6, 0.8);
+  // Waldrand
+  put('resource_lumber', 62, 60.5, 2.2, 0.6); put('target', 54, 63, 1.4, 0.4);
+  // Ruinen
+  put('building_destroyed', 46, -63, 6, 0.4);
+  for (const [x, z, s] of [[62.5, -62, 1.6], [47.5, -48, 1.2], [57, -45.5, 1], [42, -56, 1.3]] as const) put('rock_single_A', x, z, s, x);
+  // Steine verstreut am Wegrand
+  const rocks = ['rock_single_C', 'rock_single_E'];
+  const spots: [number, number][] = [[-36, -40], [36, -40], [-36, 40], [36, 40], [-50, 22], [52, -24], [-22, -50], [22, 50], [64, 26], [-64, -24]];
+  spots.forEach(([x, z], i) => put(rocks[i % 2], x, z, 0.9 + (i % 3) * 0.3, i));
+  return g;
 }

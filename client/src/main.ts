@@ -6,6 +6,8 @@ import type {
   ChatMsg, ClientToServer, JoinResponse, JoinResult, RosterEntry, ServerToClient,
 } from '../../shared/protocol';
 import { Game } from './game';
+import { loadAssets } from './assets';
+import { sound } from './sound';
 import { Play } from './play';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -34,8 +36,8 @@ const game = new Game($('game'), {
 const play = new Play(socket, game, (t, k) => toast(t, k), () => updateCursorOverlay());
 
 // ---------- Einstellungen ----------
-interface Settings { sens: number; fov: number; bob: boolean; shadows: boolean }
-const settings: Settings = { sens: 1, fov: 80, bob: true, shadows: true, ...loadJSON<Settings>(SETTINGS_KEY, localStorage) };
+interface Settings { sens: number; fov: number; bob: boolean; shadows: boolean; vol: number; amb: number }
+const settings: Settings = { sens: 1, fov: 80, bob: true, shadows: true, vol: 0.8, amb: 0.5, ...loadJSON<Settings>(SETTINGS_KEY, localStorage) };
 function applySettings() {
   game.input.sensitivity = settings.sens;
   game.setFov(settings.fov);
@@ -47,10 +49,22 @@ function applySettings() {
   ($('shadows') as HTMLInputElement).checked = settings.shadows;
   $('sens-val').textContent = settings.sens.toFixed(1);
   $('fov-val').textContent = `${settings.fov}°`;
+  ($('vol') as HTMLInputElement).value = String(settings.vol);
+  ($('amb') as HTMLInputElement).value = String(settings.amb);
+  $('vol-val').textContent = `${Math.round(settings.vol * 100)} %`;
+  $('amb-val').textContent = `${Math.round(settings.amb * 100)} %`;
+  sound.volume.master = settings.vol;
+  sound.volume.ambience = settings.amb;
+  sound.applyVolume();
   saveJSON(SETTINGS_KEY, settings, localStorage);
 }
 $('sens').addEventListener('input', (e) => { settings.sens = Number((e.target as HTMLInputElement).value); applySettings(); });
 $('fov').addEventListener('input', (e) => { settings.fov = Number((e.target as HTMLInputElement).value); applySettings(); });
+$('vol').addEventListener('input', (e) => { settings.vol = Number((e.target as HTMLInputElement).value); applySettings(); });
+$('amb').addEventListener('input', (e) => { settings.amb = Number((e.target as HTMLInputElement).value); applySettings(); });
+const unlockAudio = () => { sound.unlock(); sound.applyVolume(); if (inGame) sound.setAmbience('day'); };
+window.addEventListener('pointerdown', unlockAudio, { once: true });
+window.addEventListener('keydown', unlockAudio, { once: true });
 $('bob').addEventListener('change', (e) => { settings.bob = (e.target as HTMLInputElement).checked; applySettings(); });
 $('shadows').addEventListener('change', (e) => { settings.shadows = (e.target as HTMLInputElement).checked; applySettings(); });
 applySettings();
@@ -63,6 +77,30 @@ const urlCode = new URLSearchParams(location.search).get('code');
 if (urlCode) codeInput.value = urlCode.toUpperCase().slice(0, 4);
 
 function menuError(msg: string) { $('menu-error').textContent = msg; }
+const MODEL_KEY = 'deception.model';
+let model = Number(localStorage.getItem(MODEL_KEY) ?? Math.floor(Math.random() * 5)) || 0;
+function renderCharSelect() {
+  document.querySelectorAll<HTMLButtonElement>('#char-select button').forEach((b) => b.classList.toggle('on', Number(b.dataset.model) === model));
+}
+document.querySelectorAll<HTMLButtonElement>('#char-select button').forEach((b) => b.addEventListener('click', () => {
+  model = Number(b.dataset.model);
+  localStorage.setItem(MODEL_KEY, String(model));
+  renderCharSelect();
+}));
+renderCharSelect();
+
+// 3D-Modelle laden (Menü-Knöpfe warten darauf, höchstens 25 s)
+const playButtons = [$('btn-create'), $('btn-join')] as HTMLButtonElement[];
+playButtons.forEach((b) => { b.disabled = true; });
+const enableButtons = () => playButtons.forEach((b) => { b.disabled = false; });
+const loadTimeout = setTimeout(() => { $('load-status').textContent = 'Modelle laden langsam – du kannst trotzdem schon spielen.'; enableButtons(); }, 25_000);
+loadAssets((f) => { $('load-status').textContent = `Lade das Dorf … ${Math.round(f * 100)} %`; }).then((assets) => {
+  clearTimeout(loadTimeout);
+  if (assets) game.setAssets(assets);
+  $('load-status').textContent = assets ? 'Bereit.' : 'Modelle nicht geladen – einfache Grafik aktiv.';
+  enableButtons();
+});
+
 function getName(): string | null {
   const n = nameInput.value.trim();
   if (!n) { menuError('Bitte gib zuerst einen Namen ein.'); nameInput.focus(); return null; }
@@ -74,7 +112,7 @@ $('btn-create').addEventListener('click', () => {
   const name = getName();
   if (!name) return;
   menuError('');
-  socket.emit('create', { name }, handleJoin);
+  socket.emit('create', { name, model }, handleJoin);
 });
 $('btn-join').addEventListener('click', join);
 codeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
@@ -85,7 +123,7 @@ function join() {
   const code = codeInput.value.trim().toUpperCase();
   if (code.length !== 4) { menuError('Der Lobby-Code hat 4 Zeichen.'); return; }
   menuError('');
-  socket.emit('join', { code, name }, handleJoin);
+  socket.emit('join', { code, name, model }, handleJoin);
 }
 
 function handleJoin(r: JoinResponse) {
@@ -111,12 +149,15 @@ function enterGame(r: JoinResult) {
   inGame = true;
   play.reset(r.selfId);
   game.start(r.selfId, r.spawn);
+  sound.unlock();
+  sound.setAmbience('day');
   updateRoster(r.roster);
   if (!game.input.isTouch && !game.input.locked) $('click-to-play').classList.remove('hidden');
 }
 
 function showMenu() {
   inGame = false;
+  sound.setAmbience('off');
   game.stop();
   $('menu').classList.remove('hidden');
   $('hud').classList.add('hidden');

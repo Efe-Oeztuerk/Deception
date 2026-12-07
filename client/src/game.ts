@@ -8,12 +8,15 @@ import {
 import { resolveCollision, zoneAt } from '../../shared/map';
 import type { Phase } from '../../shared/game';
 import { FLAG_GHOST, FLAG_WOLF, type Body, type CorrectionMsg, type InputMsg, type RosterEntry, type SnapshotMsg } from '../../shared/protocol';
-import { createAvatar, type Avatar } from './avatar';
+import { createAvatar, setCharacterModels, type Avatar } from './avatar';
+import { CHARACTER_MODELS, type Assets } from './assets';
 import { Input } from './input';
 import { buildWorld, type World } from './world';
+import { sound } from './sound';
+import { PLAZA, ROADS } from '../../shared/map';
 
 interface Sample { t: number; x: number; z: number; yaw: number; pitch: number; anim: number }
-interface Remote { avatar: Avatar; samples: Sample[]; lastX: number; lastZ: number; speed: number; flags: number; seen: number; anon: boolean }
+interface Remote { stepDist: number; model: number; avatar: Avatar; samples: Sample[]; lastX: number; lastZ: number; speed: number; flags: number; seen: number; anon: boolean }
 
 const INTERP_DELAY = 120; // ms
 
@@ -122,11 +125,25 @@ export class Game {
     return this.lobbyPreviewNight;
   }
 
+  private get meetingPose() { return ['discussion', 'voting', 'result', 'morning'].includes(this.phase); }
+
   setPhase(phase: Phase) {
     this.phase = phase;
     const targets: Partial<Record<Phase, number>> = { dusk: 1, night: 2, morning: 0.6 };
     this.lightTarget = phase === 'lobby' && this.lobbyPreviewNight ? 2 : targets[phase] ?? 0;
   }
+
+  /** Echte Modelle verwenden: Welt neu bauen, Figuren neu erzeugen. */
+  setAssets(assets: Assets) {
+    setCharacterModels(CHARACTER_MODELS.map((n) => assets.get(n)).filter((g): g is NonNullable<typeof g> => !!g));
+    this.scene.remove(this.world.group);
+    this.world = buildWorld(this.scene, assets);
+    this.appliedFar = -2;
+    for (const [id, r] of this.remotes) { this.scene.remove(r.avatar.root); r.avatar.dispose(); this.remotes.delete(id); }
+    for (const [id, a] of this.bodies) { this.scene.remove(a.root); a.dispose(); this.bodies.delete(id); }
+    if (this.lastRoster.length) this.applyRoster(this.lastRoster);
+  }
+  private lastRoster: RosterEntry[] = [];
 
   /** Geschätzte Serverzeit (ms). */
   serverNow(): number { return performance.now() + (this.serverOffset ?? (Date.now() - performance.now())); }
@@ -140,8 +157,9 @@ export class Game {
     for (const [id, a] of this.bodies) if (!ids.has(id)) { this.scene.remove(a.root); a.dispose(); this.bodies.delete(id); }
     for (const b of list) {
       if (this.bodies.has(b.id)) continue;
-      const a = createAvatar();
-      a.setIdentity(roster.find((r) => r.id === b.id)?.name ?? '', b.colorId, false);
+      const entry = roster.find((r) => r.id === b.id);
+      const a = createAvatar(entry?.model);
+      a.setIdentity(entry?.name ?? '', b.colorId, false);
       a.layDown(b.yaw);
       a.root.position.set(b.x, 0, b.z);
       this.scene.add(a.root);
@@ -182,6 +200,7 @@ export class Game {
   }
 
   applyRoster(roster: RosterEntry[]) {
+    this.lastRoster = roster;
     const ids = new Set(roster.map((r) => r.id));
     for (const [id, r] of this.remotes) {
       if (!ids.has(id)) { this.scene.remove(r.avatar.root); r.avatar.dispose(); this.remotes.delete(id); }
@@ -189,8 +208,9 @@ export class Game {
     for (const entry of roster) {
       if (entry.id === this.selfId) continue;
       let r = this.remotes.get(entry.id);
+      if (r && r.model !== entry.model) { this.scene.remove(r.avatar.root); r.avatar.dispose(); this.remotes.delete(entry.id); r = undefined; }
       if (!r) {
-        r = { avatar: createAvatar(), samples: [], lastX: 0, lastZ: 0, speed: 0, flags: 0, seen: 0, anon: false };
+        r = { stepDist: 0, model: entry.model, avatar: createAvatar(entry.model), samples: [], lastX: 0, lastZ: 0, speed: 0, flags: 0, seen: 0, anon: false };
         r.avatar.root.visible = false;
         this.scene.add(r.avatar.root);
         this.remotes.set(entry.id, r);
@@ -210,7 +230,7 @@ export class Game {
       let r = this.remotes.get(id);
       if (!r && id.startsWith('wolf-')) {
         // anonymer Wolf: Name unbekannt
-        r = { avatar: createAvatar(), samples: [], lastX: x, lastZ: z, speed: 0, flags: -1, seen: n, anon: true };
+        r = { stepDist: 0, model: 1, avatar: createAvatar(1), samples: [], lastX: x, lastZ: z, speed: 0, flags: -1, seen: n, anon: true };
         r.avatar.setIdentity('???', 10, false);
         r.avatar.root.visible = false;
         this.scene.add(r.avatar.root);
@@ -301,12 +321,15 @@ export class Game {
       const nz = this.z + (fz * mv.y + rz * mv.x) * speed * dt;
       const res = this.ghost ? { x: Math.max(-79, Math.min(79, nx)), z: Math.max(-79, Math.min(79, nz)) } : resolveCollision(nx, nz, PLAYER_RADIUS);
       this.x = res.x; this.z = res.z;
+      const before = Math.floor(this.bobPhase / Math.PI);
       this.bobPhase += dt * speed * 2.2;
+      if (Math.floor(this.bobPhase / Math.PI) !== before && anim !== 'sneak' && !this.ghost) sound.step(surfaceAt(this.x, this.z), undefined, anim === 'sprint' ? 0.16 : 0.1);
     }
+    sound.listener.x = this.x; sound.listener.z = this.z; sound.listener.yaw = this.yaw;
     this.anim = anim;
 
     const bob = this.bobEnabled && moving ? Math.sin(this.bobPhase) * 0.045 * (speed / WALK_SPEED) : 0;
-    const eye = EYE_HEIGHT - (anim === 'sneak' ? 0.35 : 0) + bob;
+    const eye = this.meetingPose ? 0.95 : EYE_HEIGHT - (anim === 'sneak' ? 0.35 : 0) + bob;
     this.camera.position.set(this.x, eye, this.z);
     this.camera.rotation.set(this.pitch, this.yaw, 0);
 
@@ -343,11 +366,19 @@ export class Game {
       const yaw = lerpAngle(a.yaw, b.yaw, k);
       const pitch = a.pitch + (b.pitch - a.pitch) * k;
       const anim = k < 0.5 ? a.anim : b.anim;
-      const moved = Math.hypot(x - r.lastX, z - r.lastZ) / Math.max(dt, 1e-3);
+      const stepLen = Math.hypot(x - r.lastX, z - r.lastZ);
+      const moved = stepLen / Math.max(dt, 1e-3);
+      r.stepDist += stepLen;
+      if (r.stepDist > (anim === 2 ? 1.6 : 1.1) && r.avatar.root.visible) {
+        r.stepDist = 0;
+        const ghost = (r.flags & FLAG_GHOST) !== 0;
+        if (anim !== 3 && (!ghost || this.ghost) && stepLen < 2) sound.step(surfaceAt(x, z), { x, z }, (r.flags & FLAG_WOLF) ? 0.4 : 0.22);
+      }
       r.speed += (moved - r.speed) * Math.min(1, dt * 10);
       r.lastX = x; r.lastZ = z;
       r.avatar.root.position.set(x, 0, z);
       r.avatar.root.rotation.y = yaw;
+      r.avatar.setPose?.(this.meetingPose ? 'Sit_Floor_Idle' : null);
       r.avatar.animate(dt, r.speed, anim, pitch);
       // Namen nur in der Nähe (nachts noch näher), Geister sehen alles
       const near = this.ghost || Math.hypot(x - this.x, z - this.z) < (this.phase === 'night' ? 7 : 14);
@@ -381,6 +412,11 @@ export class Game {
     this.hemi.intensity = k(1.1, 0.6, 0.14);
     this.world.windowMat.emissive.copy(kc(0x000000, 0x7a4a20, 0xffb85c));
   }
+}
+
+function surfaceAt(x: number, z: number): 'stone' | 'grass' {
+  const inRect = (r: { x: number; z: number; w: number; d: number }) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2;
+  return inRect(PLAZA) || ROADS.some(inRect) ? 'stone' : 'grass';
 }
 
 function lerpAngle(a: number, b: number, t: number) {

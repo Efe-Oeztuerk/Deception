@@ -27,6 +27,11 @@ input { font: inherit; }
 .field input:not([type=range]), .join-row input { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: #0d1017; color: var(--text); outline: none; }
 .field input:focus, .join-row input:focus { border-color: var(--accent); }
 .join-row { display: flex; gap: 8px; }
+.char-select { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.char-select button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border-radius: 10px; border: 1px solid var(--line); background: #1c212d; font-size: 22px; }
+.char-select button span { font-size: 11px; color: var(--muted); }
+.char-select button.on { border-color: var(--accent); background: rgba(224,162,74,.15); }
+.btn:disabled { opacity: .5; cursor: wait; }
 .join-row input { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: 4px; text-align: center; }
 .btn { padding: 12px 16px; border-radius: 10px; border: 1px solid var(--line); background: #262c3a; font-weight: 600; }
 .btn:hover { background: #2f3747; }

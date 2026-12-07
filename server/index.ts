@@ -105,7 +105,7 @@ io.on('connection', (socket: GameSocket) => {
     if (typeof cb !== 'function') return;
     leaveCurrent(socket, true);
     const room = manager.create();
-    const p = room.addPlayer(data?.name as string, socket.id);
+    const p = room.addPlayer(data?.name as string, socket.id, false, Number(data?.model) || 0);
     if (typeof p === 'string') { manager.cleanup(); return cb({ ok: false, error: p }); }
     cb(welcome(socket, room, p));
     systemChat(room, `Lobby ${room.code} wurde erstellt. Teile den Code mit deinen Freunden!`);
@@ -117,7 +117,7 @@ io.on('connection', (socket: GameSocket) => {
     if (!room) return cb({ ok: false, error: 'Keine Lobby mit diesem Code gefunden.' });
     if (gameOf(room).phase !== 'lobby') return cb({ ok: false, error: 'In dieser Lobby läuft gerade eine Runde. Versuch es gleich nochmal.' });
     leaveCurrent(socket, true);
-    const p = room.addPlayer(data?.name as string, socket.id);
+    const p = room.addPlayer(data?.name as string, socket.id, false, Number(data?.model) || 0);
     if (typeof p === 'string') return cb({ ok: false, error: p });
     cb(welcome(socket, room, p));
     socket.to(room.code).emit('roster', room.roster());
@@ -177,7 +177,7 @@ io.on('connection', (socket: GameSocket) => {
         if (cur.room.players.size >= MAX_PLAYERS) break;
         const name = BOT_NAMES.find((n) => !used.has(`Bot ${n}`)) ?? 'Bot';
         used.add(`Bot ${name}`);
-        cur.room.addPlayer(`Bot ${name}`, null, true);
+        cur.room.addPlayer(`Bot ${name}`, null, true, Math.floor(Math.random() * 5));
       }
     } else {
       const bots = [...cur.room.players.values()].filter((p) => p.isBot).reverse();
