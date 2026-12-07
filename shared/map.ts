@@ -2,6 +2,8 @@
 // Server nutzt dieselben Daten für Kollision und Validierung.
 // Koordinaten in Metern, Mitte = Marktplatz (0,0). X = Osten, Z = Süden.
 
+import { SABOTAGES, TASKS } from './tasks';
+
 export const MAP_NAME = 'Düsterwald';
 export const WORLD_HALF = 70;
 export const WALK_LIMIT = 67.5;
@@ -152,6 +154,8 @@ const circles: Circle[] = [
   const blocked: Rect[] = [
     ...ROADS, ...WATER, PLAZA,
     ...buildings.map((b) => ({ x: b.x, z: b.z, w: b.w, d: b.d })),
+    // Aufgaben- und Reparaturstellen frei halten
+    ...[...TASKS.flatMap((t) => t.steps), ...SABOTAGES.flatMap((s) => s.repair)].map((p) => ({ x: p.x, z: p.z, w: 3, d: 3 })),
   ];
   const trees: Circle[] = [];
   const areas: Rect[] = [

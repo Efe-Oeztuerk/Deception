@@ -9,6 +9,7 @@ export interface Avatar {
   setIdentity(name: string, colorId: number, sleeping: boolean): void;
   setForm(wolf: boolean, ghost: boolean): void;
   setTagVisible(v: boolean): void;
+  tag: THREE.Sprite;
   layDown(yaw: number): void;
   animate(dt: number, speed: number, anim: number, pitch: number): void;
   dispose(): void;
@@ -82,8 +83,8 @@ export function createAvatar(): Avatar {
   tagCanvas.width = 256; tagCanvas.height = 64;
   const tagTex = new THREE.CanvasTexture(tagCanvas);
   tagTex.colorSpace = THREE.SRGBColorSpace;
-  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex, depthTest: true, transparent: true }));
-  tag.scale.set(1.6, 0.4, 1);
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex, depthTest: true, transparent: true, sizeAttenuation: false }));
+  tag.scale.set(0.16, 0.04, 1);
   tag.position.y = 2.45;
 
   const human = new THREE.Group();
@@ -100,6 +101,7 @@ export function createAvatar(): Avatar {
 
   return {
     root,
+    tag,
     setIdentity(name, colorId, isSleeping) {
       const c = PLAYER_COLORS[colorId] ?? PLAYER_COLORS[0];
       bodyMat.color.set(c.hex);

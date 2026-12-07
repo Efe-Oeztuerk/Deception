@@ -2,6 +2,8 @@
 // Aufruf: npm run test:rules
 
 import { DOORS } from '../shared/game';
+import { PLAYER_COLORS } from '../shared/constants';
+import { SABOTAGES, TASKS } from '../shared/tasks';
 import { Game } from '../server/game';
 import { Room, type Player } from '../server/rooms';
 
@@ -19,7 +21,7 @@ function setup(n = 7) {
   for (let i = 0; i < n; i++) ps.push(room.addPlayer(`P${i}`, `sock${i}`) as Player);
   game.start(ps[0]);
   // Rollen fest setzen: P0 Wolf, P1 Seher, P2 Wächter, Rest Dorf
-  ps.forEach((p, i) => { p.role = i === 0 ? 'wolf' : i === 1 ? 'seer' : i === 2 ? 'guardian' : 'villager'; });
+  ps.forEach((p, i) => { p.role = i === 0 ? 'wolf' : i === 1 ? 'seer' : i === 2 ? 'guardian' : 'villager'; p.charges = {}; p.protectedTonight = false; });
   return { room, game, ps };
 }
 function toNight(game: Game) {
@@ -130,6 +132,141 @@ console.log('\nAbstimmung & Sieg');
   wolf.x = 0; wolf.z = 0; v.x = 1; v.z = 0;
   game.action(wolf, { type: 'kill', target: v.id });
   check(game.phase === 'gameover', 'Wölfe = Rest → Wölfe gewinnen sofort');
+}
+
+const back = (game: Game, ms: number) => { const a = (game.room.players.values().next().value as Player); void a; return ms; };
+void back;
+
+console.log('\nAufgaben');
+{
+  const { game, ps } = setup();
+  game.phase = 'day';
+  const v = ps[3];
+  const t = v.tasks[0];
+  const def = TASKS.find((d) => d.id === t.id)!;
+  v.x = 50; v.z = 50;
+  game.action(v, { type: 'taskStart', task: t.id });
+  check(!v.taskActive, 'Aufgabe startet nur an der Station');
+  v.x = def.steps[0].x; v.z = def.steps[0].z;
+  game.action(v, { type: 'taskStart', task: t.id });
+  check(v.taskActive, 'Aufgabe startet an der Station');
+  game.action(v, { type: 'taskDone', task: t.id });
+  check(t.step === 0, 'Zu schnell erledigt wird abgelehnt');
+  game.action(v, { type: 'taskStart', task: t.id });
+  v.taskActive!.startedAt -= 10_000;
+  game.action(v, { type: 'taskDone', task: t.id });
+  check(t.step === 1, 'Aufgabe wird gezählt');
+  check(game.taskProgress() > 0, `Dorf-Fortschritt steigt (${Math.round(game.taskProgress() * 100)} %)`);
+  const wolf = ps[0];
+  const before = game.taskProgress();
+  const wt = wolf.tasks[0];
+  const wdef = TASKS.find((d) => d.id === wt.id)!;
+  wolf.x = wdef.steps[0].x; wolf.z = wdef.steps[0].z;
+  game.action(wolf, { type: 'taskStart', task: wt.id });
+  wolf.taskActive!.startedAt -= 10_000;
+  game.action(wolf, { type: 'taskDone', task: wt.id });
+  check(game.taskProgress() === before, 'Wolf-Aufgaben zählen nicht (Tarnung)');
+  // alle Dorf-Aufgaben erledigen
+  for (const p of ps) if (p.role !== 'wolf') for (const x of p.tasks) x.step = TASKS.find((d) => d.id === x.id)!.steps.length;
+  game.checkWin();
+  check((game.phase as string) === 'gameover', 'Alle Aufgaben erledigt → Dorf gewinnt');
+}
+
+console.log('\nSabotage');
+{
+  const { game, ps } = setup();
+  game.phase = 'day';
+  game.endsAt = Date.now() + 200_000;
+  const [wolf, , , v] = ps;
+  game.action(v, { type: 'sabotage', id: 'lights' });
+  check(!game.sabotage, 'Nur Wölfe können sabotieren');
+  game.action(wolf, { type: 'sabotage', id: 'lights' });
+  check(game.sabotage?.id === 'lights', 'Wolf sabotiert das Licht');
+  const st = SABOTAGES.find((d) => d.id === 'lights')!.repair[0];
+  v.x = st.x; v.z = st.z;
+  game.action(v, { type: 'repair', station: 0, holding: true });
+  game.sabotage!.holders.get(0)!.since -= 5000;
+  game.tick();
+  check(!game.sabotage, 'Reparatur beendet die Sabotage');
+  game.sabotageReadyAt = 0;
+  game.action(wolf, { type: 'sabotage', id: 'poison' });
+  check(game.sabotage?.id === 'poison', 'Brunnen vergiftet (kritisch)');
+  const valves = SABOTAGES.find((d) => d.id === 'poison')!.repair;
+  v.x = valves[0].x; v.z = valves[0].z;
+  game.action(v, { type: 'repair', station: 0, holding: true });
+  game.sabotage!.holders.get(0)!.since -= 5000;
+  game.tick();
+  check(game.sabotage?.id === 'poison', 'Ein Ventil allein reicht nicht');
+  game.sabotage!.endsAt = Date.now() - 1;
+  game.tick();
+  check((game.phase as string) === 'gameover', 'Timer abgelaufen → Wölfe gewinnen');
+}
+
+console.log('\nSonderrollen');
+{
+  const { game, ps } = setup(8);
+  const [wolf, , , v, witch, hunter] = ps;
+  witch.role = 'witch'; witch.charges = { heal: 1, poison: 1 };
+  hunter.role = 'hunter';
+  toNight(game);
+  game.action(witch, { type: 'heal', target: v.id });
+  wolf.x = 0; wolf.z = 0; v.x = 1; v.z = 0;
+  game.action(wolf, { type: 'kill', target: v.id });
+  check(v.alive, 'Hexe: Schutztrank rettet vor dem Wolf');
+  game.action(witch, { type: 'poison', target: ps[6].id });
+  check(!ps[6].alive && !witch.charges.poison, 'Hexe: Gifttrank tötet (einmal)');
+  // Jäger stirbt → darf schießen
+  wolf.killReadyAt = 0; (game as unknown as { killsLeft: number }).killsLeft = 1;
+  hunter.x = 1; hunter.z = 0;
+  game.action(wolf, { type: 'kill', target: hunter.id });
+  check(!hunter.alive && hunter.hunterUntil > Date.now(), 'Jäger stirbt und bekommt seinen Schuss');
+  game.action(hunter, { type: 'shoot', target: wolf.id });
+  check((game.phase as string) === 'gameover' && !wolf.alive, 'Jäger trifft den letzten Wolf → Dorf gewinnt');
+}
+{
+  const { game, ps } = setup(8);
+  const jester = ps[3];
+  jester.role = 'jester';
+  game.phase = 'voting';
+  for (const p of ps) if (p !== jester) game.vote(p, jester.id);
+  let over: { winner?: string } = {};
+  (game as unknown as { out: { room: (e: string, d: unknown) => void } }).out.room = (e, d) => { if (e === 'gameover') over = d as { winner: string }; };
+  (game as unknown as { resolveVotes(): void }).resolveVotes();
+  check(over.winner === 'jester', 'Narr wird verbannt → Narr gewinnt allein');
+}
+{
+  const { game, ps } = setup(8);
+  const [alpha, , , v] = ps;
+  alpha.role = 'alpha'; alpha.charges = { bite: 1 };
+  toNight(game);
+  alpha.x = 0; alpha.z = 0; v.x = 1; v.z = 0;
+  game.action(alpha, { type: 'bite', target: v.id });
+  check(v.alive && v.role === 'wolf', 'Alphawolf beißt → Opfer wird Wolf');
+}
+{
+  const { game, ps } = setup(8);
+  const [wolf, , , v, det] = ps;
+  det.role = 'detective';
+  toNight(game);
+  wolf.x = 0; wolf.z = 0; v.x = 1; v.z = 0;
+  game.action(wolf, { type: 'kill', target: v.id });
+  game.phase = 'day';
+  det.x = 1.5; det.z = 0;
+  events.length = 0;
+  game.action(det, { type: 'inspect', body: v.id });
+  const ev = events.find((e) => e.id === det.id && e.ev === 'event');
+  check(ev && JSON.stringify(ev.data).includes(PLAYER_COLORS[wolf.colorId].name), 'Detektiv: Täterfarbe ist unter den Hinweisen');
+}
+{
+  const { game, ps } = setup(8);
+  const [shadow, , , v] = ps;
+  shadow.role = 'shadow';
+  game.phase = 'day';
+  game.action(shadow, { type: 'vanish' });
+  const snap = game.snapshotFor(v);
+  check(!snap.some((e) => e[0] === shadow.id), 'Schattenwolf ist für andere unsichtbar');
+  const snapWolf = game.snapshotFor(shadow);
+  check(snapWolf.length === 7, 'Schattenwolf sieht alle anderen');
 }
 
 console.log(failures ? `\n${failures} Test(s) fehlgeschlagen` : '\nAlle Tests bestanden');

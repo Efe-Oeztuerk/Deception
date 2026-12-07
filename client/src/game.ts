@@ -57,6 +57,10 @@ export class Game {
   frozen = false;
   ghost = false;
   phase: Phase = 'lobby';
+  visionFar = 0; // > 0: Sichtweite begrenzt (Sabotage)
+  private markerGroup = new THREE.Group();
+  private markerKey = '';
+  private pings: { mesh: THREE.Mesh; until: number }[] = [];
 
   constructor(private container: HTMLElement, private cb: GameCallbacks) {
     const mobile = window.matchMedia('(pointer: coarse)').matches;
@@ -86,6 +90,7 @@ export class Game {
     this.scene.add(this.sun, this.sun.target);
 
     this.world = buildWorld(this.scene);
+    this.scene.add(this.markerGroup);
     this.input = new Input(this.renderer.domElement);
 
     window.addEventListener('resize', () => this.resize());
@@ -142,6 +147,28 @@ export class Game {
       this.scene.add(a.root);
       this.bodies.set(b.id, a);
     }
+  }
+
+  /** Schwebende Markierungen für Aufgaben (gelb) und Reparaturen (rot). */
+  setMarkers(list: { x: number; z: number; color: number }[]) {
+    const key = list.map((m) => `${m.x},${m.z},${m.color}`).join('|');
+    if (key === this.markerKey) return;
+    this.markerKey = key;
+    for (const c of [...this.markerGroup.children]) { this.markerGroup.remove(c); (c as THREE.Mesh).geometry.dispose(); }
+    for (const m of list) {
+      const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.28), new THREE.MeshBasicMaterial({ color: m.color, transparent: true, opacity: 0.9, depthTest: false }));
+      mesh.position.set(m.x, 2.2, m.z);
+      mesh.renderOrder = 10;
+      this.markerGroup.add(mesh);
+    }
+  }
+
+  /** Roter Lichtstrahl, z. B. Alarm des Nachtwächters. */
+  addPing(x: number, z: number, seconds = 5) {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 30, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide }));
+    mesh.position.set(x, 15, z);
+    this.scene.add(mesh);
+    this.pings.push({ mesh, until: performance.now() + seconds * 1000 });
   }
 
   /** Andere Spieler, die gerade sichtbar sind. */
@@ -225,6 +252,13 @@ export class Game {
 
   private frame() {
     const dt = Math.min(0.05, this.clock.getDelta());
+    const t = performance.now();
+    for (const c of this.markerGroup.children) { c.rotation.y += dt * 2; c.position.y = 2.2 + Math.sin(t / 300 + c.position.x) * 0.15; }
+    this.pings = this.pings.filter((p) => {
+      if (t < p.until) return true;
+      this.scene.remove(p.mesh); p.mesh.geometry.dispose();
+      return false;
+    });
     this.updateSelf(dt);
     this.updateRemotes(dt);
     this.updateLighting(dt);
@@ -315,13 +349,18 @@ export class Game {
       r.avatar.root.position.set(x, 0, z);
       r.avatar.root.rotation.y = yaw;
       r.avatar.animate(dt, r.speed, anim, pitch);
+      // Namen nur in der Nähe (nachts noch näher), Geister sehen alles
+      const near = this.ghost || Math.hypot(x - this.x, z - this.z) < (this.phase === 'night' ? 7 : 14);
+      r.avatar.tag.visible = !r.anon && near;
       // alte Samples verwerfen
       while (s.length > 2 && s[1].t < renderT) s.shift();
     }
   }
 
+  private appliedFar = -1;
   private updateLighting(dt: number) {
-    if (Math.abs(this.light - this.lightTarget) < 1e-3) return;
+    if (Math.abs(this.light - this.lightTarget) < 1e-3 && this.appliedFar === this.visionFar) return;
+    this.appliedFar = this.visionFar;
     const step = Math.min(Math.abs(this.lightTarget - this.light), dt * 0.6);
     this.light += Math.sign(this.lightTarget - this.light) * step;
     const t = this.light;
@@ -336,6 +375,7 @@ export class Game {
     fog.color.copy(sky);
     fog.near = k(45, 30, 10);
     fog.far = k(160, 110, 42);
+    if (this.visionFar > 0) { fog.far = Math.min(fog.far, this.visionFar); fog.near = Math.min(fog.near, this.visionFar * 0.2); }
     this.sun.intensity = k(2.2, 1.1, 0.14);
     this.sun.color.copy(kc(0xfff1d6, 0xffa860, 0x8fa6d8));
     this.hemi.intensity = k(1.1, 0.6, 0.14);

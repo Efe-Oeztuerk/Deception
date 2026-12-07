@@ -145,3 +145,52 @@ input { font: inherit; }
 .toast.noise { border-color: #f3c27a; color: #f3c27a; }
 .touch-btn.act { right: 110px; bottom: 130px; width: 60px; height: 60px; font-size: 18px; }
 .touch-btn.ability { right: 180px; bottom: 60px; width: 60px; height: 60px; font-size: 18px; }
+
+/* ---------- Meilenstein 3/4 ---------- */
+.tasks { margin-top: 4px; width: 230px; padding: 8px 10px; background: rgba(10,12,18,.65); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
+.tasks-head { font-weight: 700; margin-bottom: 4px; }
+.tasks-head span { color: var(--muted); font-weight: 400; }
+.tasks ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.tasks li.done { color: #9ccc65; text-decoration: line-through; opacity: .7; }
+.tasks li .where { color: var(--muted); }
+.tasks.fake .tasks-head::after { content: ' (Tarnung)'; color: #f08a86; font-weight: 400; }
+.progress { position: relative; margin: 6px auto 0; width: 260px; height: 14px; border-radius: 7px; background: rgba(0,0,0,.5); border: 1px solid var(--line); overflow: hidden; }
+#progress-fill { height: 100%; width: 0; background: linear-gradient(90deg, #7cb342, #c0ca33); transition: width .4s; }
+.progress span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 10px; color: #fff; text-shadow: 0 1px 2px #000; }
+.sabotage { margin: 6px auto 0; max-width: 420px; padding: 6px 12px; border-radius: 10px; background: rgba(160,30,30,.75); border: 1px solid #ff6b6b; font-size: 13px; text-align: center; animation: pulse 1s infinite alternate; }
+.sabotage b { color: #ffe082; }
+@keyframes pulse { from { box-shadow: 0 0 0 rgba(255,80,80,.0); } to { box-shadow: 0 0 18px rgba(255,80,80,.6); } }
+
+.minigame { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(5,7,12,.55); z-index: 17; }
+.mg-card { width: min(420px, 92vw); padding: 20px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-align: center; display: flex; flex-direction: column; gap: 12px; position: relative; }
+.mg-card h3 { margin: 0; }
+.mg-done { position: absolute; inset: 0; display: grid; place-items: center; font-size: 32px; font-weight: 800; color: #9ccc65; background: rgba(20,26,20,.85); border-radius: 14px; }
+.mg-hold { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.mg-ring { width: 80px; height: 140px; border-radius: 12px; border: 2px solid var(--line); background: #0d1017; display: flex; align-items: flex-end; overflow: hidden; }
+.mg-fill { width: 100%; height: 0; background: linear-gradient(0deg, #3e7cb1, #7fc4ff); }
+.mg-holdbtn.active { filter: brightness(1.2); transform: scale(.97); }
+.mg-timing { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.mg-track { position: relative; width: 100%; height: 34px; border-radius: 8px; background: #0d1017; border: 1px solid var(--line); }
+.mg-zone { position: absolute; top: 0; bottom: 0; background: rgba(124,179,66,.55); }
+.mg-marker { position: absolute; top: -4px; bottom: -4px; width: 6px; margin-left: -3px; background: #fff; border-radius: 3px; box-shadow: 0 0 6px #fff; }
+.mg-hits { display: flex; gap: 8px; }
+.mg-hits span { width: 14px; height: 14px; border-radius: 50%; background: #333; }
+.mg-hits span.on { background: #9ccc65; }
+.mg-seq { position: relative; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.mg-seqbtn { height: 64px; border-radius: 10px; border: 1px solid var(--line); background: #262c3a; font-size: 24px; font-weight: 800; }
+.mg-seqbtn.on { background: #558b2f; }
+.mg-target { margin: 0; font-size: 16px; }
+.mg-target span { font-size: 26px; }
+.mg-sort { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.mg-item { height: 52px; font-size: 26px; border-radius: 10px; border: 1px solid var(--line); background: #1c212d; }
+.mg-item.on { opacity: .25; }
+.shake { animation: shake .3s; }
+@keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+
+.map { position: fixed; inset: 0; display: grid; place-items: center; align-content: center; gap: 6px; background: rgba(5,7,12,.7); z-index: 16; pointer-events: none; }
+.map canvas { border-radius: 12px; border: 2px solid var(--line); }
+.touch-btn.qbtn { right: 250px; bottom: 40px; width: 56px; height: 56px; background: rgba(160,30,30,.55); }
+.touch-btn.mapbtn { left: 16px; top: 140px; width: 56px; height: 56px; }
+.picker-list .sub { font-size: 12px; color: var(--muted); margin-left: auto; }
+.role-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; }
+.role-grid .check { font-size: 12px; }

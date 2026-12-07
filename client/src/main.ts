@@ -218,8 +218,16 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyT' || e.code === 'Enter') { e.preventDefault(); openChat(); }
   if (e.code === 'Tab') { e.preventDefault(); togglePlayers(); }
   if (e.code === 'KeyN' && play.phase === 'lobby') toast(game.toggleNightPreview() ? 'Nacht-Vorschau an' : 'Tag');
+  if (play.minigame.active) { if (e.code === 'Escape') play.cancelMinigame(); return; }
+  if (e.repeat) return;
   if (e.code === 'KeyE') play.interact();
   if (e.code === 'KeyF') play.ability();
+  if (e.code === 'KeyB') play.bite();
+  if (e.code === 'KeyQ') play.openSabotage();
+  if (e.code === 'KeyM') play.map.toggle();
+});
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'KeyE') play.release();
 });
 
 // ---------- Pointer Lock / Pause ----------

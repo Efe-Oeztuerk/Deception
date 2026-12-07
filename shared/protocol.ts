@@ -3,6 +3,7 @@
 
 import type { AnimState } from './constants';
 import type { GameSettings, Phase, Role, Team } from './game';
+import type { SabotageId } from './tasks';
 
 export interface RosterEntry {
   id: string;
@@ -77,7 +78,15 @@ export interface PublicState {
   voted?: string[]; // wer schon abgestimmt hat
   result?: { exiled: string | null; role?: Role; tally: Record<string, number>; votes?: Record<string, string> };
   bellsLeft: Record<string, number>;
-  killsLeft?: number; // nur für Wölfe sinnvoll, sonst undefined
+  taskProgress: number; // 0..1
+  sabotage: SabotageState | null;
+}
+
+export interface SabotageState {
+  id: SabotageId;
+  endsAt: number | null; // kritischer Countdown / Ablauf
+  repaired: number[]; // reparierte Stationen
+  held: number[]; // gerade gehaltene Stationen
 }
 
 /** Private Informationen – nur für den jeweiligen Spieler. */
@@ -91,19 +100,29 @@ export interface PrivateState {
   lastGuarded: string | null;
   killReadyAt: number;
   killsLeft: number;
+  tasks: { id: string; step: number }[];
+  fakeTasks: boolean;
+  sabotageReadyAt: number;
+  charges: Record<string, number>; // z. B. heal, poison, bite, vest
+  hunterUntil: number; // > 0: Jäger darf schießen
+  vanishedUntil: number;
+  vanishReadyAt: number;
+  protectedTonight: boolean;
+  inspected: string[];
 }
 
 export interface Body { id: string; x: number; z: number; colorId: number; yaw: number }
 
 export interface GameEvent {
-  kind: 'info' | 'warn' | 'good' | 'noise';
+  kind: 'info' | 'warn' | 'good' | 'noise' | 'ping';
   text: string;
   x?: number;
   z?: number;
 }
 
 export interface GameOverMsg {
-  winner: 'village' | 'wolves';
+  winner: 'village' | 'wolves' | 'jester';
+  extraWinners: string[]; // z. B. Überlebende
   reason: string;
   roles: { id: string; name: string; colorId: number; role: Role; alive: boolean }[];
 }
@@ -115,7 +134,19 @@ export type ActionMsg =
   | { type: 'kill'; target: string }
   | { type: 'break'; houseId: number }
   | { type: 'seer'; target: string }
-  | { type: 'guard'; target: string };
+  | { type: 'guard'; target: string }
+  | { type: 'heal'; target: string }
+  | { type: 'poison'; target: string }
+  | { type: 'shoot'; target: string }
+  | { type: 'inspect'; body: string }
+  | { type: 'alarm' }
+  | { type: 'bite'; target: string }
+  | { type: 'vanish' }
+  | { type: 'vest' }
+  | { type: 'taskStart'; task: string }
+  | { type: 'taskDone'; task: string }
+  | { type: 'sabotage'; id: SabotageId }
+  | { type: 'repair'; station: number; holding: boolean };
 
 export interface ClientToServer {
   create: (data: { name: string }, cb: (r: JoinResponse) => void) => void;

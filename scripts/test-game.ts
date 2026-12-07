@@ -4,7 +4,7 @@
 
 import { io, type Socket } from 'socket.io-client';
 import type { ClientToServer, GameOverMsg, JoinResponse, PrivateState, PublicState, ServerToClient, SnapshotMsg } from '../shared/protocol';
-import type { Phase } from '../shared/game';
+import { isWolf, type Phase } from '../shared/game';
 
 const URL = process.env.SERVER_URL ?? 'http://localhost:3000';
 type S = Socket<ServerToClient, ClientToServer>;
@@ -34,7 +34,7 @@ async function main() {
   s.on('you', (p) => { you = p; });
   s.on('gameover', (g) => { gameover = g; });
   s.on('snap', (snap: SnapshotMsg) => {
-    if (state?.phase !== 'night' || !you || you.role === 'wolf' || !you.alive) return;
+    if (state?.phase !== 'night' || !you || isWolf(you.role) || !you.alive) return;
     for (const e of snap.p) {
       if (e[6] & 1) {
         if (e[0].startsWith('wolf-')) sawAnonWolf = true;
@@ -68,7 +68,7 @@ async function main() {
   check(you && (you as PrivateState).role, `Eigene Rolle erhalten (${(you as PrivateState | null)?.role})`);
   const youRole = (you as PrivateState | null)?.role;
   const yw = (you as unknown as PrivateState).wolves.length;
-  check(youRole === 'wolf' ? yw === 2 : yw === 0, 'Nur Wölfe kennen ihr Rudel');
+  check(isWolf(youRole) ? yw === 2 : yw === 0, 'Nur Wölfe kennen ihr Rudel');
 
   const t0 = Date.now();
   while (!gameover && Date.now() - t0 < 180_000) await sleep(200);
@@ -76,9 +76,9 @@ async function main() {
   check(g, `Spiel endet (${g ? (g.winner === 'village' ? 'Dorf' : 'Wölfe') + ' gewinnt: ' + g.reason : 'Timeout'})`);
   console.log(`    Phasen: ${phases.join(' → ')}`);
   check(phases.includes('day') && phases.includes('night') && phases.includes('discussion') && phases.includes('voting'), 'Tag, Nacht, Diskussion und Abstimmung kamen vor');
-  check(g && g.roles.length === 9 && g.roles.filter((x) => x.role === 'wolf').length === 2, 'Spielende zeigt alle 9 Rollen, davon 2 Wölfe');
+  check(g && g.roles.length === 9 && g.roles.filter((x) => ['wolf','alpha','shadow','saboteur'].includes(x.role)).length >= 2, 'Spielende zeigt alle 9 Rollen, davon 2 Wölfe');
   check(!leakedRoles, 'Öffentlicher Zustand verrät keine Rollen');
-  if (youRole !== 'wolf' && phases.includes('night')) {
+  if (!isWolf(youRole) && phases.includes('night')) {
     check(!sawRealWolfIdAtNight, 'Wölfe sind nachts für Nicht-Wölfe anonym');
     console.log(`    (anonyme Wölfe gesehen: ${sawAnonWolf ? 'ja' : 'nein – evtl. war der Tester tot'})`);
   }

@@ -35,6 +35,15 @@ export interface Player {
   bellsLeft: number;
   breaking: { houseId: number; until: number } | null;
   frozen: boolean; // Meeting/zu Hause: Position fest
+  tasks: { id: string; step: number }[];
+  taskActive: { id: string; step: number; startedAt: number } | null;
+  charges: Record<string, number>;
+  hunterUntil: number;
+  vanishedUntil: number;
+  vanishReadyAt: number;
+  protectedTonight: boolean;
+  inspected: string[];
+  repairing: number | null;
   bot?: BotBrain;
 }
 
@@ -44,6 +53,8 @@ export interface BotBrain {
   nextThink: number;
   targetHouse: number | null;
   voteAt: number;
+  taskTarget?: { x: number; z: number } | null;
+  taskDoneAt?: number;
 }
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // ohne 0/O/1/I
@@ -78,6 +89,8 @@ export class Room {
       lastChatAt: 0, disconnectedAt: null,
       isBot, alive: true, role: null, home: false, abilityUsed: false, lastGuarded: null,
       killReadyAt: 0, bellsLeft: 1, breaking: null, frozen: false,
+      tasks: [], taskActive: null, charges: {}, hunterUntil: 0, vanishedUntil: 0, vanishReadyAt: 0,
+      protectedTonight: false, inspected: [], repairing: null,
     };
     this.players.set(p.id, p);
     if (!this.hostId && !isBot) this.hostId = p.id;

@@ -35,10 +35,16 @@
       <div class="hud-top-left">
         <div class="lobby-code">Lobby <b id="hud-code">----</b> <button id="btn-copy" class="chip">Link kopieren</button></div>
         <div id="hud-zone" class="zone">Marktplatz</div>
+        <div id="tasks" class="tasks hidden">
+          <div class="tasks-head">Aufgaben <span id="tasks-count"></span></div>
+          <ul id="tasks-list"></ul>
+        </div>
       </div>
       <div class="hud-top-center">
         <div class="phase"><span id="hud-phase-icon">☀</span> <span id="hud-phase">Lobby – warte auf Spieler</span> <b id="hud-timer"></b></div>
         <div id="hud-sub" class="sub hidden"></div>
+        <div id="progress" class="progress hidden" title="Dorf-Fortschritt"><div id="progress-fill"></div><span>Dorf-Aufgaben</span></div>
+        <div id="sabotage" class="sabotage hidden"></div>
       </div>
       <div class="hud-top-right">
         <button id="btn-role" class="chip role-chip hidden"></button>
@@ -53,7 +59,7 @@
         <div id="chat-log" class="chat-log"></div>
         <input id="chat-input" class="chat-input hidden" maxlength="200" placeholder="Nachricht … (Enter)" />
       </div>
-      <div id="help" class="help">WASD laufen · Shift sprinten · C schleichen · E benutzen · F Fähigkeit · T Chat · Tab Spieler &amp; Start</div>
+      <div id="help" class="help">WASD laufen · Shift sprinten · C schleichen · E benutzen · F Fähigkeit · Q Sabotage · M Karte · T Chat · Tab Spieler &amp; Start</div>
 
       <!-- Touch-Steuerung -->
       <div id="touch-ui" class="touch hidden">
@@ -63,6 +69,8 @@
         <button id="btn-chat" class="touch-btn chatbtn">Chat</button>
         <button id="btn-act" class="touch-btn act">E</button>
         <button id="btn-ability" class="touch-btn ability">F</button>
+        <button id="btn-q" class="touch-btn qbtn hidden">Q</button>
+        <button id="btn-map" class="touch-btn mapbtn">Karte</button>
       </div>
     </section>
 
@@ -117,6 +125,22 @@
       <h3 id="picker-title"></h3>
       <div id="picker-list" class="picker-list"></div>
       <button id="btn-close-picker" class="btn small">Abbrechen</button>
+    </section>
+
+    <!-- Minispiel -->
+    <section id="minigame" class="minigame hidden">
+      <div class="mg-card">
+        <h3 id="mg-title"></h3>
+        <p id="mg-hint" class="hint"></p>
+        <div id="mg-body"></div>
+        <button id="mg-close" class="btn small">Abbrechen (Esc)</button>
+      </div>
+    </section>
+
+    <!-- Karte -->
+    <section id="map" class="map hidden">
+      <canvas id="map-canvas"></canvas>
+      <p class="hint">M schließt die Karte · gelb = deine Aufgaben · rot = Reparatur</p>
     </section>
 
     <!-- Spielende -->
