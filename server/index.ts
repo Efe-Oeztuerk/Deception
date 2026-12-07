@@ -19,6 +19,14 @@ const CLIENT_DIR = join(__dirname, '..', 'dist', 'client');
 
 const app = express();
 app.get('/health', (_req, res) => res.json({ ok: true, rooms: manager.rooms.size }));
+// ICE-Server für den Sprachchat. Optional TURN über Umgebungsvariablen (z. B. von metered.ca oder Cloudflare Calls)
+app.get('/api/ice', (_req, res) => {
+  const iceServers: { urls: string[]; username?: string; credential?: string }[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+  if (process.env.TURN_URLS) {
+    iceServers.push({ urls: process.env.TURN_URLS.split(','), username: process.env.TURN_USERNAME, credential: process.env.TURN_CREDENTIAL });
+  }
+  res.json({ iceServers });
+});
 if (existsSync(CLIENT_DIR)) {
   app.use(express.static(CLIENT_DIR, { maxAge: '1h', index: 'index.html' }));
   app.get('*', (_req, res) => res.sendFile(join(CLIENT_DIR, 'index.html')));

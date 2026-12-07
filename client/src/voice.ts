@@ -11,6 +11,8 @@ type Signal = { type: 'offer' | 'answer'; sdp: string } | { type: 'ice'; candida
 
 interface Peer {
   pc: RTCPeerConnection;
+  sender: RTCRtpSender | null;
+  sending: boolean;
   el: HTMLAudioElement;
   gain: GainNode | null;
   pan: StereoPannerNode | null;
@@ -19,7 +21,9 @@ interface Peer {
   pendingIce: RTCIceCandidateInit[];
 }
 
-const ICE: RTCConfiguration = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+let ICE: RTCConfiguration = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
+// Optional TURN-Server vom eigenen Server holen (für strenge Netze)
+fetch('/api/ice').then((r) => (r.ok ? r.json() : null)).then((cfg) => { if (cfg?.iceServers?.length) ICE = { iceServers: cfg.iceServers }; }).catch(() => {});
 const PROX_RANGE = 15;
 
 export interface VoiceContext {
@@ -91,8 +95,13 @@ export class Voice {
     const pc = new RTCPeerConnection(ICE);
     const el = new Audio();
     el.muted = true; // Ton läuft über Web Audio (für Lautstärke/Richtung)
-    const peer: Peer = { pc, el, gain: null, pan: null, analyser: null, level: 0, pendingIce: [] };
-    this.local?.getTracks().forEach((t) => pc.addTrack(t, this.local!));
+    const peer: Peer = { pc, sender: null, sending: false, el, gain: null, pan: null, analyser: null, level: 0, pendingIce: [] };
+    // Ton wird erst gesendet, wenn der Empfänger laut Regeln zuhören darf (siehe update)
+    const track = this.local?.getAudioTracks()[0];
+    if (track && this.local) {
+      peer.sender = pc.addTrack(track, this.local);
+      void peer.sender.replaceTrack(null);
+    }
     pc.onicecandidate = (e) => { if (e.candidate) this.send(id, { type: 'ice', candidate: e.candidate.toJSON() }); };
     pc.ontrack = (e) => {
       const stream = e.streams[0] ?? new MediaStream([e.track]);
@@ -175,6 +184,24 @@ export class Voice {
     return prox();
   }
 
+  /**
+   * Darf dieser Mitspieler mich gerade hören? Wird beim SENDER geprüft:
+   * Wer nicht zuhören darf, bekommt gar kein Audio – auch mit verändertem Browser nicht.
+   */
+  private mayHearMe(ctx: VoiceContext, id: string, pos?: { x: number; z: number }): boolean {
+    const s = ctx.state, y = ctx.you;
+    const near = () => !!pos && Math.hypot(pos.x - ctx.self.x, pos.z - ctx.self.z) < PROX_RANGE;
+    if (!s || s.phase === 'lobby' || s.phase === 'gameover' || !y?.role) return near();
+    if (s.phase === 'reveal') return false;
+    const receiverAlive = s.alive.includes(id);
+    if (!y.alive) return !receiverAlive; // Geister reden nur mit Geistern
+    if (!receiverAlive) return true; // Geister dürfen Lebenden zuhören
+    if (['discussion', 'voting', 'result', 'morning'].includes(s.phase)) return true;
+    if (s.phase === 'night') return isWolf(y.role) && y.wolves.includes(id);
+    if (y.home) return false;
+    return near();
+  }
+
   /** Darf ich gerade gehört werden? Sonst Mikrofon stumm. */
   private canSpeak(ctx: VoiceContext): boolean {
     const s = ctx.state, y = ctx.you;
@@ -203,6 +230,11 @@ export class Voice {
     };
     for (const [id, p] of this.peers) {
       const pos = others.get(id);
+      const send = speak && this.mayHearMe(ctx, id, pos);
+      if (p.sender && send !== p.sending) {
+        p.sending = send;
+        void p.sender.replaceTrack(send ? this.local?.getAudioTracks()[0] ?? null : null).catch(() => {});
+      }
       const vol = this.hearing(ctx, id, pos) * this.volume;
       if (p.gain && sound.ctx) p.gain.gain.setTargetAtTime(vol, sound.ctx.currentTime, 0.08);
       if (p.pan && pos) {

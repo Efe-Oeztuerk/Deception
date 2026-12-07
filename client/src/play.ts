@@ -87,7 +87,7 @@ export class Play {
   needsCursor(): boolean {
     return this.isMeeting || !$('picker').classList.contains('hidden') || !$('gameover').classList.contains('hidden')
       || !$('players-panel').classList.contains('hidden') || !$('reveal').classList.contains('hidden')
-      || !!this.minigame.active || (this.you?.home ?? false);
+      || !!this.minigame.active;
   }
 
   reset(selfId: string) {
@@ -149,13 +149,14 @@ export class Play {
     $('ghost-badge').classList.toggle('hidden', !this.game.ghost);
     const home = !!y?.home && this.inRound;
     $('home-overlay').classList.toggle('hidden', !home);
+    this.game.setInside(home);
     if (home) {
       const can = this.phase === 'night' && this.nightAbilityLabel();
       $('home-text').textContent = this.phase === 'night'
-        ? `Haus ${this.myHouse() + 1}. Hier bist du sicher – solange niemand die Tür aufbricht.${can ? ` [F] ${can}.` : ''}`
+        ? `Haus ${this.myHouse() + 1}. Hier bist du sicher – solange niemand die Tür aufbricht.${can ? ` [F] ${can}.` : ''} [E] Haus verlassen.`
         : `Haus ${this.myHouse() + 1}. Warte auf die Nacht …`;
     }
-    this.game.frozen = home || this.isMeeting || this.phase === 'reveal' || this.phase === 'morning';
+    this.game.frozen = this.isMeeting || this.phase === 'reveal' || this.phase === 'morning';
     $('btn-q').classList.toggle('hidden', !(isWolf(y?.role) && y?.alive && this.phase === 'day'));
     const sab = this.state?.sabotage?.id;
     this.game.visionFar = sab === 'fog' ? 14 : sab === 'lights' && !isWolf(y?.role) ? 9 : 0;
@@ -546,7 +547,10 @@ export class Play {
     if (e.kind === 'ping' && e.x !== undefined && e.z !== undefined) { this.game.addPing(e.x, e.z, 6); sound.alarm(); }
     if (e.kind === 'noise') {
       const pos = e.x !== undefined && e.z !== undefined ? { x: e.x, z: e.z } : undefined;
-      if (e.text.includes('Krachen')) sound.crash(pos); else sound.scream(pos);
+      if (e.text.includes('Krachen')) {
+        sound.crash(pos);
+        if (this.you?.home && e.text.includes(`Haus ${this.myHouse() + 1}!`)) { this.game.doShake(1.5); sound.crash(); }
+      } else sound.scream(pos);
     }
     if (e.kind === 'good') sound.chime();
     this.toast(e.text, e.kind === 'ping' ? 'warn' : e.kind);

@@ -410,3 +410,67 @@ function buildDecorations(assets: Assets): THREE.Group {
   spots.forEach(([x, z], i) => put(rocks[i % 2], x, z, 0.9 + (i % 3) * 0.3, i));
   return g;
 }
+
+// ---------- Hausinneres ----------
+export const INTERIOR = { x: 400, z: 400, w: 6, d: 5, h: 3 };
+
+/** Ein gemütliches Zimmer abseits der Karte – hier verbringt man die Nacht. */
+export function buildInterior(scene: THREE.Scene, assets: Assets | null): { light: THREE.PointLight; door: THREE.Mesh } {
+  const g = new THREE.Group();
+  const { x, z, w, d, h } = INTERIOR;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(0x7a5536));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(x, 0.01, z);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(0x5a3e28));
+  ceil.rotation.x = Math.PI / 2;
+  ceil.position.set(x, h, z);
+  g.add(floor, ceil);
+  const wallMat = new THREE.MeshLambertMaterial({ color: 0xe6d6b8, side: THREE.BackSide });
+  const room = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+  room.position.set(x, h / 2, z);
+  g.add(room);
+  // Balken
+  for (const bx of [-2, 0, 2]) g.add(box(0.18, 0.18, d, 0x4a3020, x + bx, h - 0.1, z));
+  // Bett
+  g.add(box(1.1, 0.45, 2.1, 0x6b4226, x - w / 2 + 0.7, 0.225, z - d / 2 + 1.2));
+  g.add(box(1.0, 0.12, 1.9, 0xd9d2c2, x - w / 2 + 0.7, 0.5, z - d / 2 + 1.25));
+  g.add(box(1.0, 0.14, 0.9, 0x8c3b2a, x - w / 2 + 0.7, 0.58, z - d / 2 + 1.7));
+  g.add(box(0.7, 0.16, 0.4, 0xf2ecdf, x - w / 2 + 0.7, 0.62, z - d / 2 + 0.45));
+  // Tisch mit Kerze
+  g.add(box(1.2, 0.08, 0.8, 0x7a5232, x + 1.3, 0.78, z - 1.2));
+  for (const [ox, oz] of [[-0.5, -0.3], [0.5, -0.3], [-0.5, 0.3], [0.5, 0.3]]) g.add(box(0.08, 0.76, 0.08, 0x5a3e28, x + 1.3 + ox, 0.38, z - 1.2 + oz));
+  g.add(box(0.45, 0.45, 0.45, 0x6b4a2e, x + 1.3, 0.225, z - 0.4));
+  const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.18, 8), mat(0xf5efe0));
+  candle.position.set(x + 1.3, 0.91, z - 1.2);
+  const flame = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffc860 }));
+  flame.position.set(x + 1.3, 1.03, z - 1.2);
+  g.add(candle, flame);
+  const light = new THREE.PointLight(0xffb060, 6, 9, 1.6);
+  light.position.set(x + 1.3, 1.3, z - 1.2);
+  g.add(light);
+  // Fenster (zeigt Himmelsfarbe)
+  const win = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.8), new THREE.MeshBasicMaterial({ color: 0x9cc7e8 }));
+  win.name = 'interior-window';
+  win.position.set(x + w / 2 - 0.02, 1.7, z + 0.6);
+  win.rotation.y = -Math.PI / 2;
+  g.add(win);
+  g.add(box(0.06, 0.06, 1.0, 0x4a3020, x + w / 2 - 0.03, 1.7, z + 0.6));
+  g.add(box(0.06, 0.8, 0.06, 0x4a3020, x + w / 2 - 0.03, 1.7, z + 0.6));
+  // Tür
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.1, 0.12), mat(0x4a3020));
+  door.position.set(x, 1.05, z + d / 2 - 0.07);
+  g.add(door);
+  g.add(box(0.1, 0.1, 0.1, 0xb08d3c, x + 0.4, 1.05, z + d / 2 - 0.16));
+  // Kleinkram aus dem Modellpaket
+  const put = (name: string, px: number, pz: number, s: number) => {
+    const m = assets?.get(name);
+    if (m) g.add(placeModel(m.scene, px, pz, s, s, 0, 1));
+  };
+  put('barrel', x + w / 2 - 0.5, z + d / 2 - 0.6, 0.7);
+  put('crate_B_small', x - w / 2 + 0.5, z + d / 2 - 0.6, 0.6);
+  put('bucket_water', x + w / 2 - 0.5, z - d / 2 + 0.5, 0.4);
+  put('sack', x - 0.8, z - d / 2 + 0.4, 0.5);
+  g.traverse((o) => { o.castShadow = false; });
+  scene.add(g);
+  return { light, door };
+}

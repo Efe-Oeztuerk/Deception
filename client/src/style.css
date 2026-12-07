@@ -113,9 +113,9 @@ input { font: inherit; }
 .role-team { margin: 12px 0 0; color: #f08a86; font-size: 14px; }
 @keyframes pop { from { transform: scale(.85) rotateY(90deg); opacity: 0; } to { transform: none; opacity: 1; } }
 
-.home-overlay { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at center, rgba(40,26,14,.82), rgba(5,4,3,.96)); z-index: 12; text-align: center; }
-.home-overlay h2 { margin: 0 0 8px; color: #f3c27a; }
-.home-overlay p { max-width: 420px; margin: 0 auto 16px; color: var(--muted); }
+.home-overlay { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); padding: 10px 16px; background: rgba(30,20,10,.8); border: 1px solid #f3c27a55; border-radius: 12px; z-index: 12; text-align: center; max-width: 92vw; }
+.home-overlay h2 { margin: 0 0 4px; font-size: 18px; color: #f3c27a; }
+.home-overlay p { max-width: 480px; margin: 0 auto 8px; color: var(--muted); font-size: 14px; }
 
 .meeting { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); width: min(720px, 94vw); max-height: calc(100vh - 140px); overflow: auto; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; z-index: 13; display: flex; flex-direction: column; gap: 10px; align-items: center; }
 .meeting h2 { margin: 0; }

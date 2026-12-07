@@ -11,7 +11,7 @@ import { FLAG_GHOST, FLAG_WOLF, type Body, type CorrectionMsg, type InputMsg, ty
 import { createAvatar, setCharacterModels, type Avatar } from './avatar';
 import { CHARACTER_MODELS, type Assets } from './assets';
 import { Input } from './input';
-import { buildWorld, type World } from './world';
+import { INTERIOR, buildInterior, buildWorld, type World } from './world';
 import { sound } from './sound';
 import { PLAZA, ROADS } from '../../shared/map';
 
@@ -61,6 +61,10 @@ export class Game {
   ghost = false;
   phase: Phase = 'lobby';
   visionFar = 0; // > 0: Sichtweite begrenzt (Sabotage)
+  private interior: { light: THREE.PointLight; door: THREE.Mesh } | null = null;
+  inside = false; // im eigenen Haus (Innenraum)
+  private ix = 0; private iz = 0;
+  private shake = 0;
   private markerGroup = new THREE.Group();
   private markerKey = '';
   private pings: { mesh: THREE.Mesh; until: number }[] = [];
@@ -94,6 +98,7 @@ export class Game {
 
     this.world = buildWorld(this.scene);
     this.scene.add(this.markerGroup);
+    this.interior = buildInterior(this.scene, null);
     this.input = new Input(this.renderer.domElement);
 
     window.addEventListener('resize', () => this.resize());
@@ -138,6 +143,7 @@ export class Game {
     setCharacterModels(CHARACTER_MODELS.map((n) => assets.get(n)).filter((g): g is NonNullable<typeof g> => !!g));
     this.scene.remove(this.world.group);
     this.world = buildWorld(this.scene, assets);
+    this.interior = buildInterior(this.scene, assets);
     this.appliedFar = -2;
     for (const [id, r] of this.remotes) { this.scene.remove(r.avatar.root); r.avatar.dispose(); this.remotes.delete(id); }
     for (const [id, a] of this.bodies) { this.scene.remove(a.root); a.dispose(); this.bodies.delete(id); }
@@ -147,6 +153,16 @@ export class Game {
 
   /** Geschätzte Serverzeit (ms). */
   serverNow(): number { return performance.now() + (this.serverOffset ?? (Date.now() - performance.now())); }
+
+  /** Haus betreten/verlassen (nur Darstellung – der Server kennt die Position an der Tür). */
+  setInside(on: boolean) {
+    if (on === this.inside) return;
+    this.inside = on;
+    if (on) { this.ix = INTERIOR.x; this.iz = INTERIOR.z + INTERIOR.d / 2 - 0.9; this.yaw = 0; this.pitch = 0; }
+  }
+
+  /** Bildschirm wackeln lassen (z. B. Tür wird aufgebrochen). */
+  doShake(strength = 1) { this.shake = Math.max(this.shake, strength); }
 
   teleport(x: number, z: number, yaw: number) {
     this.x = x; this.z = z; this.yaw = yaw; this.pitch = 0;
@@ -290,6 +306,7 @@ export class Game {
     this.yaw -= look.dx;
     this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch - look.dy));
 
+    if (this.inside) { this.updateInside(dt); return; }
     const mv = this.frozen ? { x: 0, y: 0 } : this.input.move();
     const moving = Math.hypot(mv.x, mv.y) > 0.05;
     let speed = this.ghost ? WALK_SPEED * 1.3 : WALK_SPEED;
@@ -337,6 +354,26 @@ export class Game {
     if (zone !== this.lastZone) { this.lastZone = zone; this.cb.onZone(zone); }
 
     this.maybeSend();
+  }
+
+  private updateInside(dt: number) {
+    const mv = this.input.move();
+    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+    this.ix += (-sin * mv.y + cos * mv.x) * 2 * dt;
+    this.iz += (-cos * mv.y - sin * mv.x) * 2 * dt;
+    const hw = INTERIOR.w / 2 - 0.4, hd = INTERIOR.d / 2 - 0.4;
+    this.ix = Math.max(INTERIOR.x - hw, Math.min(INTERIOR.x + hw, this.ix));
+    this.iz = Math.max(INTERIOR.z - hd, Math.min(INTERIOR.z + hd, this.iz));
+    const shake = this.shake > 0 ? (Math.random() - 0.5) * 0.08 * this.shake : 0;
+    this.shake = Math.max(0, this.shake - dt * 1.5);
+    this.camera.position.set(this.ix + shake, EYE_HEIGHT + shake, this.iz);
+    this.camera.rotation.set(this.pitch, this.yaw, 0);
+    if (this.interior) {
+      this.interior.light.intensity = 5 + Math.sin(performance.now() / 90) * 0.6 + Math.random() * 0.4;
+      this.interior.door.rotation.z = shake * 0.6;
+      const win = this.scene.getObjectByName('interior-window') as THREE.Mesh | undefined;
+      if (win) (win.material as THREE.MeshBasicMaterial).color.copy(this.scene.background as THREE.Color);
+    }
   }
 
   private maybeSend() {
