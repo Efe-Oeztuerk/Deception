@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Server, type Socket } from 'socket.io';
-import { MAX_PLAYERS, SNAPSHOT_RATE } from '../shared/constants';
+import { CHARACTER_COUNT, MAX_PLAYERS, SNAPSHOT_RATE } from '../shared/constants';
 import type { ClientToServer, FriendEntry, GameOverMsg, JoinResponse, ServerToClient } from '../shared/protocol';
 import { ROLES } from '../shared/game';
 import { AccountError, accounts, accountsEnabled } from './accounts';
@@ -314,7 +314,7 @@ io.on('connection', (socket: GameSocket) => {
         if (cur.room.players.size >= MAX_PLAYERS) break;
         const name = BOT_NAMES.find((n) => !used.has(`Bot ${n}`)) ?? 'Bot';
         used.add(`Bot ${name}`);
-        cur.room.addPlayer(`Bot ${name}`, null, true, Math.floor(Math.random() * 5));
+        cur.room.addPlayer(`Bot ${name}`, null, true, Math.floor(Math.random() * CHARACTER_COUNT));
       }
     } else {
       const bots = [...cur.room.players.values()].filter((p) => p.isBot).reverse();

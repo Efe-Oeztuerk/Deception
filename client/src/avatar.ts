@@ -1,5 +1,5 @@
-// Platzhalter-Spielfigur: Körper in Signaturfarbe, Kopf, Hut, Namensschild.
-// Wird später durch ein echtes animiertes Modell ersetzt (gleiche Schnittstelle).
+// Spielfiguren: animierte KayKit-Modelle (CC0) in Signaturfarbe, nachts als Werwolf.
+// Ohne geladene Modelle gibt es eine einfache Platzhalter-Figur mit derselben Schnittstelle.
 
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -56,31 +56,29 @@ const eyeGeo = new THREE.SphereGeometry(0.04, 6, 6);
 const legGeo = new THREE.CapsuleGeometry(0.11, 0.42, 3, 6);
 
 let characterModels: GLTF[] = [];
-/** Charaktermodelle setzen (nach dem Laden). Danach nutzen neue Figuren echte Modelle. */
-export function setCharacterModels(list: GLTF[]) { characterModels = list; }
+let sharedClips: THREE.AnimationClip[] = [];
+let wolfModel: GLTF | null = null;
+/** Charaktermodelle und gemeinsame Animationen setzen (nach dem Laden). */
+export function setCharacterModels(list: GLTF[], clips: THREE.AnimationClip[], wolf: GLTF | null) {
+  characterModels = list;
+  sharedClips = clips;
+  wolfModel = wolf;
+}
 
 export function createAvatar(model?: number): Avatar {
   if (characterModels.length) return createModelAvatar(characterModels[(model ?? 0) % characterModels.length]);
   return createSimpleAvatar();
 }
 
-const COLOR_PARTS = /(Cape|Hat|Helmet)/;
-const ANIM = { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', sit: 'Sit_Floor_Idle', lie: 'Lie_Pose', cheer: 'Cheer', use: 'Use_Item' };
+const ANIM = { idle: 'Idle_A', walk: 'Walking_A', run: 'Running_A', sneak: 'Sneaking', sit: 'Sit_Floor_Idle', lie: 'Death_A_Pose', cheer: 'Cheering', use: 'Use_Item' };
 
-/** Animierte Spielfigur aus einem KayKit-Modell, eingefärbt in der Signaturfarbe. */
-function createModelAvatar(gltf: GLTF): Avatar {
-  const root = new THREE.Group();
-  const human = new THREE.Group();
+/** Modell klonen, auf Höhe skalieren, Blick nach -Z, Animationen anhängen. */
+function rig(gltf: GLTF, height: number) {
   const model = SkeletonUtils.clone(gltf.scene) as THREE.Object3D;
-  // auf 1,8 m skalieren, Blick nach -Z
   const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
-  const scale = 1.8 / Math.max(size.y, 1e-3);
-  model.scale.setScalar(scale);
+  model.scale.setScalar(height / Math.max(size.y, 1e-3));
   model.rotation.y = Math.PI;
-  human.add(model);
-
-  const partMats: THREE.MeshStandardMaterial[] = [];
-  const bodyMats: THREE.MeshStandardMaterial[] = [];
+  const mats: THREE.MeshStandardMaterial[] = [];
   model.traverse((o) => {
     const m = o as THREE.SkinnedMesh;
     if (!m.isMesh) return;
@@ -88,12 +86,11 @@ function createModelAvatar(gltf: GLTF): Avatar {
     m.frustumCulled = false;
     const mat = (m.material as THREE.MeshStandardMaterial).clone();
     m.material = mat;
-    (COLOR_PARTS.test(o.name) ? partMats : bodyMats).push(mat);
+    mats.push(mat);
   });
-
   const mixer = new THREE.AnimationMixer(model);
   const actions = new Map<string, THREE.AnimationAction>();
-  for (const clip of gltf.animations) actions.set(clip.name, mixer.clipAction(clip));
+  for (const clip of [...sharedClips, ...gltf.animations]) if (!actions.has(clip.name)) actions.set(clip.name, mixer.clipAction(clip));
   let current: THREE.AnimationAction | null = null;
   const play = (name: string, fade = 0.2, timeScale = 1) => {
     const a = actions.get(name);
@@ -104,10 +101,30 @@ function createModelAvatar(gltf: GLTF): Avatar {
     current?.fadeOut(fade);
     current = a;
   };
-  play(ANIM.idle, 0);
+  return { model, mats, mixer, play };
+}
 
-  const wolf = buildWolf();
+/** Gangart aus Tempo und Bewegungsart wählen */
+function locomotion(play: (n: string, f?: number, t?: number) => void, speed: number, anim: number) {
+  if (speed > 4.2 || anim === 2) play(ANIM.run, 0.2, Math.max(0.8, speed / 5.5));
+  else if (speed > 0.25) play(anim === 3 ? ANIM.sneak : ANIM.walk, 0.2, anim === 3 ? Math.max(0.7, speed / 1.6) : Math.max(0.7, speed / 3.5));
+  else play(ANIM.idle);
+}
+
+/** Animierte Spielfigur aus einem KayKit-Modell, eingefärbt in der Signaturfarbe. */
+function createModelAvatar(gltf: GLTF): Avatar {
+  const root = new THREE.Group();
+  const human = rig(gltf, 1.8);
+  human.play(ANIM.idle, 0);
+
+  // Werwolf-Form: echtes Modell, falls geladen – sonst Platzhalter
+  const wolfRig = wolfModel ? rig(wolfModel, 2.35) : null;
+  const wolf = wolfRig ? new THREE.Group().add(wolfRig.model) : buildWolf();
   wolf.visible = false;
+  if (wolfRig) {
+    wolfRig.play(ANIM.idle, 0);
+    for (const m of wolfRig.mats) m.color.setRGB(0.72, 0.66, 0.66); // etwas dunkler für die Nacht
+  }
 
   const tagCanvas = document.createElement('canvas');
   tagCanvas.width = 256; tagCanvas.height = 64;
@@ -116,7 +133,7 @@ function createModelAvatar(gltf: GLTF): Avatar {
   const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex, depthTest: true, transparent: true, sizeAttenuation: false }));
   tag.scale.set(0.16, 0.04, 1);
   tag.position.y = 2.25;
-  root.add(human, wolf, tag);
+  root.add(human.model, wolf, tag);
 
   let isWolf = false, lying = false, sleeping = false, pose: string | null = null, phase = 0;
 
@@ -125,18 +142,17 @@ function createModelAvatar(gltf: GLTF): Avatar {
     setIdentity(name, colorId, isSleeping) {
       const c = PLAYER_COLORS[colorId] ?? PLAYER_COLORS[0];
       const col = new THREE.Color(c.hex);
-      for (const m of partMats) m.color.copy(col).multiplyScalar(1.15);
-      for (const m of bodyMats) m.color.set(0xffffff).lerp(col, 0.42);
+      for (const m of human.mats) m.color.set(0xffffff).lerp(col, 0.38);
       sleeping = isSleeping;
       drawTag(tagCanvas, c.hex, `${c.symbol} ${name}${isSleeping ? ' (zzz)' : ''}`, isSleeping);
       tagTex.needsUpdate = true;
     },
     setForm(wolfForm, ghost) {
       isWolf = wolfForm;
-      human.visible = !wolfForm;
+      human.model.visible = !wolfForm;
       wolf.visible = wolfForm;
-      for (const m of [...partMats, ...bodyMats]) { m.transparent = ghost; m.opacity = ghost ? 0.35 : 1; m.depthWrite = !ghost; }
-      tag.position.y = wolfForm ? 2.9 : 2.25;
+      for (const m of [...human.mats, ...(wolfRig?.mats ?? [])]) { m.transparent = ghost; m.opacity = ghost ? 0.35 : 1; m.depthWrite = !ghost; }
+      tag.position.y = wolfForm ? 2.75 : 2.25;
     },
     setTagVisible(v) { tag.visible = v; },
     setPose(p: string | null) { pose = p; },
@@ -144,28 +160,32 @@ function createModelAvatar(gltf: GLTF): Avatar {
       lying = true;
       tag.visible = false;
       root.rotation.y = yaw;
-      play(ANIM.lie, 0);
-      mixer.update(0.01);
+      human.play(ANIM.lie, 0);
+      human.mixer.update(0.01);
     },
     animate(dt, speed, anim) {
       if (lying) return;
       if (isWolf) {
-        phase += dt * (speed > 0.1 ? 6 + speed : 0);
-        const sw = speed > 0.1 ? Math.sin(phase) * 0.6 : 0;
-        wolf.getObjectByName('legL')!.rotation.x = sw;
-        wolf.getObjectByName('legR')!.rotation.x = -sw;
+        if (wolfRig) {
+          locomotion(wolfRig.play, speed, anim);
+          wolfRig.mixer.update(dt);
+        } else {
+          phase += dt * (speed > 0.1 ? 6 + speed : 0);
+          const sw = speed > 0.1 ? Math.sin(phase) * 0.6 : 0;
+          wolf.getObjectByName('legL')!.rotation.x = sw;
+          wolf.getObjectByName('legR')!.rotation.x = -sw;
+        }
         return;
       }
-      if (pose) play(pose);
-      else if (sleeping) play(ANIM.sit);
-      else if (speed > 4.2 || anim === 2) play(ANIM.run, 0.2, Math.max(0.8, speed / 5.5));
-      else if (speed > 0.25) play(ANIM.walk, 0.2, anim === 3 ? 0.55 : Math.max(0.7, speed / 3.5));
-      else play(ANIM.idle);
-      mixer.update(dt);
+      if (pose) human.play(pose);
+      else if (sleeping) human.play(ANIM.sit);
+      else locomotion(human.play, speed, anim);
+      human.mixer.update(dt);
     },
     dispose() {
-      mixer.stopAllAction();
-      for (const m of [...partMats, ...bodyMats]) m.dispose();
+      human.mixer.stopAllAction();
+      wolfRig?.mixer.stopAllAction();
+      for (const m of [...human.mats, ...(wolfRig?.mats ?? [])]) m.dispose();
       tagTex.dispose();
       (tag.material as THREE.SpriteMaterial).dispose();
     },

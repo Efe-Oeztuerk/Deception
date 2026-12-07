@@ -19,9 +19,11 @@ Tags werden Aufgaben erledigt und sabotiert, nachts jagen die Wölfe, Meetings e
 
 **Welt & Präsentation**
 - Dorf Düsterwald mit 9 Zonen, 16 nummerierten Spielerhäusern, Kanalisation, Wald, Hafen, Ruinen
-- 3D-Modelle von KayKit (CC0) – Häuser, Kirche, Windmühle, Schmiede, Türme, Marktstände, Bäume, Berge
-- 5 animierte Spielfiguren zur Auswahl, eingefärbt in 16 Signaturfarben (+ Symbole für Farbenblinde)
-- Werwolf-Form nachts, Geister, Leichen, sitzende Versammlung
+- Fachwerkdorf mit Gasthaus, Glockenturm, Schmiede, Mühle, Sägewerk, Stall und Marktständen (Quaternius), Kirche und Türme (KayKit)
+- Wälder, Büsche, Blumen und Gras (Quaternius), Friedhof mit Gruft und Grabsteinen, Straßenlaternen (KayKit Halloween)
+- Eingerichtetes Hausinneres mit Bett, Tisch, Regal und Teppich (KayKit Furniture)
+- 9 animierte Spielfiguren zur Auswahl (KayKit Adventurers), eingefärbt in 16 Signaturfarben (+ Symbole für Farbenblinde)
+- Animierter Werwolf nachts, Geister, Leichen, sitzende Versammlung
 - Tag/Dämmerung/Nacht-Licht, synthetische Sounds (Schritte, Glocke, Geheul, Schreie, Türkrachen, Alarm) und Atmosphäre
 - Dorfkarte (M), Markierungen für Aufgaben und Reparaturen
 
@@ -90,4 +92,6 @@ npm run test:accounts # Konten & Freunde gegen eine nachgebaute Datenbank
 
 ## Lizenzen
 
-3D-Modelle: [KayKit](https://kaylousberg.com) Character Pack Adventures & Medieval Hexagon Pack – CC0 (gemeinfrei).
+Alle 3D-Modelle sind CC0 (gemeinfrei), Namensnennung freiwillig:
+- [KayKit / Kay Lousberg](https://kaylousberg.com): Adventurers 2.0, Character Animations, Werewolf & Paladin (Mystery Monthly), Medieval Hexagon Pack, Halloween Bits, Furniture Bits
+- [Quaternius](https://quaternius.com): Medieval Village Pack, Ultimate Nature Pack

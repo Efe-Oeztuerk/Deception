@@ -9,7 +9,7 @@ import { resolveCollision, zoneAt } from '../../shared/map';
 import type { Phase } from '../../shared/game';
 import { FLAG_GHOST, FLAG_WOLF, type Body, type CorrectionMsg, type InputMsg, type RosterEntry, type SnapshotMsg } from '../../shared/protocol';
 import { createAvatar, setCharacterModels, type Avatar } from './avatar';
-import { CHARACTER_MODELS, type Assets } from './assets';
+import { CHARACTER_MODELS, WOLF_MODEL, type Assets } from './assets';
 import { Input } from './input';
 import { INTERIOR, buildInterior, buildWorld, type World } from './world';
 import { sound } from './sound';
@@ -140,7 +140,7 @@ export class Game {
 
   /** Echte Modelle verwenden: Welt neu bauen, Figuren neu erzeugen. */
   setAssets(assets: Assets) {
-    setCharacterModels(CHARACTER_MODELS.map((n) => assets.get(n)).filter((g): g is NonNullable<typeof g> => !!g));
+    setCharacterModels(CHARACTER_MODELS.map((n) => assets.get(n)).filter((g): g is NonNullable<typeof g> => !!g), assets.clips, assets.get(WOLF_MODEL) ?? null);
     this.scene.remove(this.world.group);
     this.world = buildWorld(this.scene, assets);
     this.interior = buildInterior(this.scene, assets);

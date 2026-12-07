@@ -5,33 +5,48 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
-export const CHARACTER_MODELS = ['char_knight', 'char_barbarian', 'char_mage', 'char_rogue', 'char_rogue_hooded'] as const;
+// Figuren: KayKit Adventurers 2.0 + Paladin (CC0), Werwolf aus KayKit Mystery Monthly (CC0)
+export const CHARACTER_MODELS = ['chr_knight', 'chr_barbarian', 'chr_mage', 'chr_rogue', 'chr_hooded', 'chr_druid', 'chr_engineer', 'chr_ranger', 'chr_paladin'] as const;
+export const WOLF_MODEL = 'chr_werewolf';
+/** Gemeinsame Animationen für alle Figuren (KayKit Character Animations, Rig_Medium) */
+const ANIM_FILES = ['anim_general', 'anim_movementbasic', 'anim_movementadvanced', 'anim_simulation', 'anim_tools', 'anim_combatmelee'];
 
 const BUILDINGS = [
-  'building_home_A_red', 'building_home_A_blue', 'building_home_A_green', 'building_home_A_yellow',
-  'building_home_B_red', 'building_home_B_blue', 'building_home_B_green', 'building_home_B_yellow',
-  'building_tavern_blue', 'building_market_red', 'building_market_blue', 'building_blacksmith_red',
-  'building_windmill_red', 'building_lumbermill_red', 'building_lumbermill_green', 'building_church_red',
-  'building_tower_A_red', 'building_tower_B_red', 'building_tower_A_blue', 'building_well_blue',
-  'building_destroyed', 'building_barracks_yellow', 'tent',
-  'barrel', 'crate_A_big', 'crate_B_small', 'sack', 'wheelbarrow', 'bucket_water', 'resource_lumber', 'pallet',
-  'fence_wood_straight', 'wall_straight', 'rock_single_A', 'rock_single_C', 'rock_single_E',
-  'tree_single_A', 'tree_single_B', 'trees_A_large', 'trees_B_large', 'trees_A_medium',
-  'mountain_A_grass_trees', 'mountain_B_grass_trees', 'mountain_C_grass_trees', 'hills_A_trees', 'hills_B_trees',
+  // Dorf (Quaternius Medieval Village, CC0)
+  'v_house_1', 'v_house_2', 'v_inn', 'v_bell_tower', 'v_blacksmith', 'v_mill', 'v_sawmill', 'v_stable',
+  'v_marketstand_1', 'v_marketstand_2', 'v_well', 'v_cart', 'v_bench_1', 'v_bonfire_lit', 'v_gazebo', 'v_hay',
+  'v_bags', 'v_crate', 'v_barrel', 'v_cauldron', 'v_fence',
+  // Natur (Quaternius Ultimate Nature, CC0)
+  'n_commontree_1', 'n_commontree_2', 'n_commontree_3', 'n_pinetree_1', 'n_pinetree_3', 'n_birchtree_1', 'n_willow_1',
+  'n_commontree_dead_1', 'n_bush_1', 'n_bushberries_1', 'n_rock_moss_1', 'n_rock_moss_3', 'n_rock_2', 'n_flowers',
+  'n_grass', 'n_plant_2', 'n_treestump_moss', 'n_woodlog_moss', 'n_lilypad',
+  // Friedhof & Laternen (KayKit Halloween Bits, CC0)
+  'h_gravestone', 'h_grave_a', 'h_grave_b', 'h_gravemarker_a', 'h_crypt', 'h_fence', 'h_fence_pillar', 'h_fence_gate',
+  'h_lantern_standing', 'h_post_lantern', 'h_shrine_candles', 'h_tree_dead_large', 'h_pumpkin_orange_jackolantern', 'h_bench_decorated',
+  // Möbel (KayKit Furniture Bits, CC0)
+  'f_bed_single_a', 'f_table_small', 'f_chair_a_wood', 'f_shelf_b_large_decorated', 'f_cabinet_small_decorated',
+  'f_rug_oval_a', 'f_pictureframe_medium', 'f_lamp_table', 'f_book_set',
+  // KayKit Medieval Hexagon (CC0): Kirche, Türme, Berge, Kleinkram
+  'building_church_red', 'building_tower_A_red', 'building_tower_B_red', 'building_tower_A_blue',
+  'building_lumbermill_green', 'building_destroyed', 'tent',
+  'wheelbarrow', 'bucket_water', 'resource_lumber', 'pallet', 'sack', 'crate_B_small', 'fence_wood_straight',
+  'mountain_A_grass_trees', 'mountain_B_grass_trees', 'mountain_C_grass_trees',
   'flag_red', 'weaponrack', 'target',
 ];
 
 export interface Assets {
   get(name: string): GLTF | undefined;
+  clips: THREE.AnimationClip[];
 }
 
 let loaded: Map<string, GLTF> | null = null;
+let loadedClips: THREE.AnimationClip[] = [];
 
 export async function loadAssets(onProgress: (f: number) => void): Promise<Assets | null> {
-  if (loaded) return { get: (n) => loaded!.get(n) };
+  if (loaded) return { get: (n) => loaded!.get(n), clips: loadedClips };
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const names = [...CHARACTER_MODELS, ...BUILDINGS];
+  const names = [...CHARACTER_MODELS, WOLF_MODEL, ...ANIM_FILES, ...BUILDINGS];
   const map = new Map<string, GLTF>();
   let done = 0;
   try {
@@ -53,7 +68,8 @@ export async function loadAssets(onProgress: (f: number) => void): Promise<Asset
   }
   if (map.size < names.length * 0.6) return null;
   loaded = map;
-  return { get: (n) => map.get(n) };
+  loadedClips = ANIM_FILES.flatMap((f) => map.get(f)?.animations ?? []);
+  return { get: (n) => map.get(n), clips: loadedClips };
 }
 
 /**

@@ -3,7 +3,7 @@
 
 import { randomBytes } from 'node:crypto';
 import {
-  ANIM_STATES, CHAT_MAX_LENGTH, CHAT_MIN_INTERVAL_MS, MAX_PLAYERS, NAME_MAX_LENGTH,
+  ANIM_STATES, CHARACTER_COUNT, CHAT_MAX_LENGTH, CHAT_MIN_INTERVAL_MS, MAX_PLAYERS, NAME_MAX_LENGTH,
   PLAYER_COLORS, PLAYER_RADIUS, RECONNECT_WINDOW_MS, SPRINT_SPEED,
 } from '../shared/constants';
 import { resolveCollision, spawnPoint } from '../shared/map';
@@ -90,7 +90,7 @@ export class Room {
       x: spawn.x, z: spawn.z, yaw: spawn.yaw, pitch: 0, anim: 0,
       lastInputAt: now, lastSeq: 0, inputCount: 0, inputWindowStart: now,
       lastChatAt: 0, disconnectedAt: null,
-      isBot, voice: false, rtcCount: 0, rtcWindow: 0, model: Number.isInteger(model) && model >= 0 && model < 5 ? model : 0, alive: true, role: null, home: false, abilityUsed: false, lastGuarded: null,
+      isBot, voice: false, rtcCount: 0, rtcWindow: 0, model: Number.isInteger(model) && model >= 0 && model < CHARACTER_COUNT ? model : 0, alive: true, role: null, home: false, abilityUsed: false, lastGuarded: null,
       killReadyAt: 0, bellsLeft: 1, breaking: null, frozen: false,
       tasks: [], taskActive: null, charges: {}, hunterUntil: 0, vanishedUntil: 0, vanishReadyAt: 0,
       protectedTonight: false, inspected: [], repairing: null,

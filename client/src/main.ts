@@ -126,7 +126,8 @@ if (urlCode) codeInput.value = urlCode.toUpperCase().slice(0, 4);
 
 function menuError(msg: string) { $('menu-error').textContent = msg; }
 const MODEL_KEY = 'deception.model';
-let model = Number(localStorage.getItem(MODEL_KEY) ?? Math.floor(Math.random() * 5)) || 0;
+let model = Number(localStorage.getItem(MODEL_KEY) ?? Math.floor(Math.random() * 9)) || 0;
+if (model >= 9) model = 0;
 function renderCharSelect() {
   document.querySelectorAll<HTMLButtonElement>('#char-select button').forEach((b) => b.classList.toggle('on', Number(b.dataset.model) === model));
 }

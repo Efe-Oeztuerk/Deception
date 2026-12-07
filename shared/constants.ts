@@ -1,6 +1,8 @@
 // Gemeinsame Konstanten für Client und Server.
 // Werte, die das Spielgefühl bestimmen, stehen hier an einer Stelle.
 
+/** Anzahl wählbarer Spielfiguren (Modelle im Client) */
+export const CHARACTER_COUNT = 9;
 export const MAX_PLAYERS = 16;
 export const MIN_PLAYERS_TO_START = 6;
 

@@ -1,5 +1,5 @@
 // Service Worker: macht DECEPTION installierbar und hält die 3D-Modelle im Cache.
-const CACHE = 'deception-v1';
+const CACHE = 'deception-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
