@@ -27,6 +27,8 @@ export interface Player {
   // Spielzustand
   isBot: boolean;
   model: number;
+  voice: boolean;
+  rtcCount: number; rtcWindow: number;
   alive: boolean;
   role: Role | null;
   home: boolean;
@@ -88,7 +90,7 @@ export class Room {
       x: spawn.x, z: spawn.z, yaw: spawn.yaw, pitch: 0, anim: 0,
       lastInputAt: now, lastSeq: 0, inputCount: 0, inputWindowStart: now,
       lastChatAt: 0, disconnectedAt: null,
-      isBot, model: Number.isInteger(model) && model >= 0 && model < 5 ? model : 0, alive: true, role: null, home: false, abilityUsed: false, lastGuarded: null,
+      isBot, voice: false, rtcCount: 0, rtcWindow: 0, model: Number.isInteger(model) && model >= 0 && model < 5 ? model : 0, alive: true, role: null, home: false, abilityUsed: false, lastGuarded: null,
       killReadyAt: 0, bellsLeft: 1, breaking: null, frozen: false,
       tasks: [], taskActive: null, charges: {}, hunterUntil: 0, vanishedUntil: 0, vanishReadyAt: 0,
       protectedTonight: false, inspected: [], repairing: null,
@@ -107,6 +109,7 @@ export class Room {
     const p = this.players.get(id);
     if (!p) return;
     p.socketId = null;
+    p.voice = false;
     p.disconnectedAt = Date.now();
     if (this.hostId === id) this.pickNewHost();
   }
@@ -186,7 +189,7 @@ export class Room {
       .sort((a, b) => a.joinedAt - b.joinedAt)
       .map((p) => ({
         id: p.id, name: p.name, colorId: p.colorId, houseId: p.houseId,
-        isHost: p.id === this.hostId, connected: p.disconnectedAt === null, isBot: p.isBot, model: p.model,
+        isHost: p.id === this.hostId, connected: p.disconnectedAt === null, isBot: p.isBot, model: p.model, voice: p.voice && p.disconnectedAt === null,
       }));
   }
 

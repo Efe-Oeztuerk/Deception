@@ -126,7 +126,7 @@ function createModelAvatar(gltf: GLTF): Avatar {
       const c = PLAYER_COLORS[colorId] ?? PLAYER_COLORS[0];
       const col = new THREE.Color(c.hex);
       for (const m of partMats) m.color.copy(col).multiplyScalar(1.15);
-      for (const m of bodyMats) m.color.set(0xffffff).lerp(col, 0.28);
+      for (const m of bodyMats) m.color.set(0xffffff).lerp(col, 0.42);
       sleeping = isSleeping;
       drawTag(tagCanvas, c.hex, `${c.symbol} ${name}${isSleeping ? ' (zzz)' : ''}`, isSleeping);
       tagTex.needsUpdate = true;

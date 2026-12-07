@@ -203,6 +203,27 @@ io.on('connection', (socket: GameSocket) => {
     if (cur) cur.game.vote(cur.p, target);
   });
 
+  socket.on('voice', (on) => {
+    const cur = current(socket);
+    if (!cur) return;
+    cur.p.voice = on === true;
+    io.to(cur.room.code).emit('roster', cur.room.roster());
+  });
+
+  // WebRTC-Signale nur innerhalb derselben Lobby und nur zwischen Sprachchat-Teilnehmern weiterleiten
+  socket.on('rtc', (msg) => {
+    const cur = current(socket);
+    if (!cur || !msg || typeof msg.to !== 'string' || !cur.p.voice) return;
+    const now = Date.now();
+    if (now - cur.p.rtcWindow > 1000) { cur.p.rtcWindow = now; cur.p.rtcCount = 0; }
+    if (++cur.p.rtcCount > 80) return;
+    if (JSON.stringify(msg.data ?? null).length > 20_000) return;
+    const target = cur.room.players.get(msg.to);
+    if (process.env.DEBUG_RTC) console.log('rtc', cur.p.name, '->', target?.name, target?.voice, (msg.data as { type?: string })?.type);
+    if (!target?.socketId || !target.voice) return;
+    io.to(target.socketId).emit('rtc', { from: cur.p.id, data: msg.data });
+  });
+
   socket.on('leave', () => leaveCurrent(socket, true));
   socket.on('disconnect', () => leaveCurrent(socket, false));
 });

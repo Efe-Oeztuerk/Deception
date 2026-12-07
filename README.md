@@ -3,23 +3,40 @@
 3D-First-Person-Social-Deduction-Spiel im Browser: **Among Us × Werwolf** in einem begehbaren Dorf.
 Tags werden Aufgaben erledigt und sabotiert, nachts jagen die Wölfe, Meetings entscheiden, wer verbannt wird.
 
-## Stand: Meilenstein 2 – Spielrunde
+## Was drin ist
 
-**Ablauf:** Lobby → Rollenkarte → Tag → Dämmerung (nach Hause gehen) → Nacht (Wölfe jagen) → Morgen-Versammlung → Diskussion → Abstimmung → Ergebnis → nächster Tag … bis eine Seite gewinnt.
+**Spielablauf:** Lobby → Rollenkarte → Tag (Aufgaben, Sabotage, Glocke) → Dämmerung (nach Hause) → Nacht (Wölfe jagen, Sonderrollen handeln) → Morgen-Versammlung → Diskussion → Abstimmung → Ergebnis → nächster Tag … bis eine Seite gewinnt.
 
-- **Rollen:** Dorfbewohner, Seher (prüft nachts einen Spieler), Wächter (verbarrikadiert nachts ein Haus), Wolf
-- **Nacht:** Wer zu Hause ist, ist nur durch Aufbrechen der Tür (3 s, laut) angreifbar. Wer draußen bleibt, kann direkt angegriffen werden. Getötet wird **nur nachts**.
-- **Wölfe** verwandeln sich nachts und sind für andere anonym (Name unsichtbar, auch im Netzwerkverkehr).
-- **Glocke** am Marktplatz: Notfall-Meeting, 1× pro Spieler
-- **Abstimmung** mit Überspringen, Gleichstand = niemand fliegt, Rolle wird optional aufgedeckt
-- **Geister:** Tote sehen alles, laufen durch Wände und schreiben nur mit anderen Geistern
-- **Chat-Kanäle:** nachts schreiben nur die Wölfe untereinander
-- **Bots** zum Auffüllen und Testen (Host: `Tab` → „+ Bot“)
-- **Host-Einstellungen:** Tempo (Klassisch/Schnell/Anfänger), Anzahl Wölfe, Seher/Wächter an/aus, Rollenaufdeckung, anonyme Abstimmung
-- **Sieg:** Dorf, wenn alle Wölfe weg sind · Wölfe, wenn sie so viele sind wie der Rest
+**13 Rollen**
+- Dorf: Dorfbewohner, Seher, Wächter, Hexe, Jäger, Detektiv, Nachtwächter
+- Wölfe: Wolf, Alphawolf (beißt = verwandelt), Schattenwolf (tags unsichtbar), Saboteur
+- Neutral: Narr (gewinnt durch Verbannung), Überlebender (gewinnt, wenn er überlebt)
 
-Steuerung PC: `WASD` laufen · `Shift` sprinten · `C` schleichen · `E` benutzen (Glocke, Haustür) · `F` Fähigkeit / Angriff · `T` Chat · `Tab` Spieler & Start · `Esc` Maus freigeben
-Handy: Joystick links, Wischen rechts, Knöpfe E / F / Sprint / Schleichen / Chat
+**Aufgaben & Sabotagen**
+- 15 Aufgaben-Stationen im Dorf, 4 Minispiel-Arten (Halten, Timing, Reihenfolge, Sortieren), lange Aufgaben über mehrere Orte
+- Dorf-Fortschrittsbalken = zweite Siegbedingung; Wölfe und Narr haben nur Tarn-Aufgaben
+- 5 Sabotagen: Licht aus, Nebel, Funkstille, Glocke gestört, Brunnen vergiftet (kritisch, 2 Spieler gleichzeitig)
+
+**Welt & Präsentation**
+- Dorf Düsterwald mit 9 Zonen, 16 nummerierten Spielerhäusern, Kanalisation, Wald, Hafen, Ruinen
+- 3D-Modelle von KayKit (CC0) – Häuser, Kirche, Windmühle, Schmiede, Türme, Marktstände, Bäume, Berge
+- 5 animierte Spielfiguren zur Auswahl, eingefärbt in 16 Signaturfarben (+ Symbole für Farbenblinde)
+- Werwolf-Form nachts, Geister, Leichen, sitzende Versammlung
+- Tag/Dämmerung/Nacht-Licht, synthetische Sounds (Schritte, Glocke, Geheul, Schreie, Türkrachen, Alarm) und Atmosphäre
+- Dorfkarte (M), Markierungen für Aufgaben und Reparaturen
+
+**Online**
+- Lobby mit 4-stelligem Code oder Einladungslink, bis 16 Spieler, Bots zum Auffüllen
+- Serverautoritativ: Rollen, Kills, Aufgaben, Abstimmungen entscheidet nur der Server; Wölfe sind nachts auch im Netzwerkverkehr anonym, Geister unsichtbar
+- Sprachchat (WebRTC): nach Nähe, Versammlung für alle, Rudelfunk nachts, Geisterkanal; Push-to-Talk möglich
+- Text-Chat mit Kanälen, Reconnect innerhalb von 60 s, Host-Wechsel
+
+**Sonstiges**
+- Host-Einstellungen: Tempo-Presets, Wölfe, jede Sonderrolle an/aus, Aufgaben pro Spieler, Aufgaben-Sieg, Rollenaufdeckung, anonyme Abstimmung
+- Anleitung, Rollenübersicht und persönliche Statistik im Menü
+- Installierbar als App (PWA), Handy-Steuerung mit Joystick und Knöpfen
+
+Steuerung PC: `WASD` laufen · `Shift` sprinten · `C` schleichen · `E` benutzen · `F` Fähigkeit/Angriff · `B` beißen · `Q` Sabotage · `M` Karte · `T` Chat · `V` Push-to-Talk · `Tab` Spieler & Start
 
 ## Technik
 
@@ -59,6 +76,12 @@ DECEPTION_TEST=1 npm start   # Server mit 2-Sekunden-Phasen, dann:
 npm run test:game  # komplette Runde mit Bots
 ```
 
-## Nächster Meilenstein
+## Grenzen & Ideen für später
 
-Aufgaben & Sabotagen: Welt- und UI-Aufgaben mit Dorf-Fortschritt (zweite Siegbedingung fürs Dorf), Fake-Aufgaben für Wölfe, Sabotagen (Licht, Nebel, Türen, vergifteter Brunnen).
+- Sprachchat läuft Peer-to-Peer über STUN. Hinter sehr strengen Firmen-/Uni-Netzen kann ein TURN-Server nötig sein. Die Kanalregeln setzt der Client um – für Wettbewerbe wäre ein Voice-Server (SFU) sicherer.
+- Häuser haben (noch) keinen begehbaren Innenraum.
+- Konten/Freunde über Supabase und ein Sichtfilter hinter Wänden sind vorbereitet, aber nicht umgesetzt.
+
+## Lizenzen
+
+3D-Modelle: [KayKit](https://kaylousberg.com) Character Pack Adventures & Medieval Hexagon Pack – CC0 (gemeinfrei).

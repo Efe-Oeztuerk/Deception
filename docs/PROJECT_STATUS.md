@@ -1,16 +1,16 @@
 # Projektstatus
 
-Stand: 07.12.2026 (M2)
+Stand: 07.12.2026 (M1–M7)
 
 | Meilenstein | Inhalt | Status |
 | --- | --- | --- |
 | M1 – Dorf & Lobby | Graybox-Dorf, First-Person-Steuerung, Lobby mit Code, Multiplayer-Sync, Chat, Reconnect | Implementiert, Build erfolgreich, Tests erfolgreich |
 | M2 – Kern-Spielschleife | Rollen (Dorf, Seher, Wächter, Wolf), Tag/Dämmerung/Nacht, Häuser, Kills nur nachts, Glocke, Meeting, Abstimmung, Siegbedingungen, Geister, Bots | Implementiert, Build erfolgreich, Tests erfolgreich |
-| M3 – Aufgaben & Sabotagen | Welt- und UI-Aufgaben, Fake-Aufgaben, 5 Sabotagen | Nicht begonnen |
-| M4 – Sonderrollen | Nachtwächter, Detektiv, Schattenwolf, Saboteur, Alphawolf, Narr, Überlebender, Nachtauflösung | Nicht begonnen |
-| M5 – Voice | Proximity-Voice, Meeting-, Wolfs- und Geisterkanal | Nicht begonnen |
-| M6 – Grafik | Freie CC0-3D-Modelle (KayKit, Quaternius, Kenney), Animationen, Sound | Nicht begonnen |
-| M7 – Accounts & Fortschritt | Supabase-Login, Profile, Statistiken, Freunde, Charakter-Editor | Nicht begonnen |
+| M3 – Aufgaben & Sabotagen | 15 Aufgaben, 4 Minispiele, Dorf-Fortschritt, Fake-Aufgaben, 5 Sabotagen, Karte | Fertig, getestet |
+| M4 – Sonderrollen | Hexe, Jäger, Detektiv, Nachtwächter, Alphawolf, Schattenwolf, Saboteur, Narr, Überlebender | Fertig, getestet |
+| M5 – Voice | WebRTC-Sprachchat nach Nähe, Versammlung, Rudel, Geister, Push-to-Talk | Fertig, Verbindung im Test bestätigt |
+| M6 – Grafik & Sound | KayKit-Modelle (CC0), 5 animierte Figuren, Sounds & Atmosphäre | Fertig |
+| M7 – Profil | Figurenwahl, lokale Statistik, Anleitung, PWA | Fertig (Konten über Supabase: offen) |
 
 ## Testergebnis M1
 
@@ -35,3 +35,11 @@ Bewegungssync, Teleport- und Wand-Schutz, Chat inkl. Spam-Schutz, Reconnect, Hos
 - Browser statt Unreal: Das Spiel wird komplett per GitHub + Render veröffentlicht, ohne lokalen Entwicklungs-PC.
 - Kills nur nachts (bestätigt).
 - Server ist autoritativ; Bewegung wird clientseitig vorhergesagt und serverseitig geprüft.
+
+## Testergebnis Gesamtstand
+
+- `npm run test:rules`: 39/39 (inkl. Aufgaben, Sabotagen, Hexe, Jäger, Narr, Alphawolf, Detektiv, Schattenwolf)
+- `npm run test:game`: komplette Runde mit Bots im Testmodus bis zum Sieg
+- `npm test`: 21/21 Netzwerk & Lobby
+- Browser-Gesamtdurchlauf (10 Spieler): Menü, Anleitung, Rollenkarte, Tag mit Aufgaben, Nacht, Versammlung – ohne Fehler
+- Sprachchat: zwei Browser verbinden sich per WebRTC, Audio kommt an, Lautstärke nach Entfernung

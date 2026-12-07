@@ -6,6 +6,11 @@
     <meta name="theme-color" content="#1b1f2a" />
     <title>DECEPTION – Wer ist der Wolf?</title>
     <link rel="stylesheet" href="./src/style.css" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="description" content="DECEPTION – 3D-Social-Deduction im Browser: Among Us trifft Werwolf." />
   </head>
   <body>
     <div id="game"></div>
@@ -34,6 +39,7 @@
           <button id="btn-join" class="btn">Beitreten</button>
         </div>
         <p id="menu-error" class="error" role="alert"></p>
+        <button id="btn-guide" class="btn small">📖 Anleitung, Rollen & Statistik</button>
         <p class="hint">Mindestens 6 Spieler für eine Runde · bis zu 16 · fehlende Spieler mit Bots auffüllen</p>
         <p id="load-status" class="hint">Lade das Dorf … 0 %</p>
       </div>
@@ -58,10 +64,12 @@
       </div>
       <div class="hud-top-right">
         <button id="btn-role" class="chip role-chip hidden"></button>
+        <button id="btn-voice" class="chip">🎤 Sprachchat</button>
         <button id="btn-players" class="chip">Spieler <b id="hud-count">1</b>/16</button>
         <button id="btn-menu" class="chip">Menü</button>
       </div>
       <div class="crosshair"></div>
+      <div id="speaking" class="speaking"></div>
       <div id="prompt" class="prompt hidden"></div>
       <div id="ghost-badge" class="ghost-badge hidden">Du bist ein Geist – nur andere Geister sehen dich</div>
       <div class="stamina"><div id="stamina-fill"></div></div>
@@ -153,6 +161,19 @@
       <p class="hint">M schließt die Karte · gelb = deine Aufgaben · rot = Reparatur</p>
     </section>
 
+    <!-- Anleitung -->
+    <section id="guide" class="overlay hidden">
+      <div class="overlay-card guide-card">
+        <div class="guide-tabs">
+          <button data-tab="rules" class="on">Anleitung</button>
+          <button data-tab="roles">Rollen</button>
+          <button data-tab="stats">Statistik</button>
+        </div>
+        <div id="guide-body" class="guide-body"></div>
+        <button id="btn-close-guide" class="btn small">Schließen</button>
+      </div>
+    </section>
+
     <!-- Spielende -->
     <section id="gameover" class="overlay hidden">
       <div class="overlay-card wide">
@@ -177,6 +198,8 @@
         </label>
         <label class="field"><span>Lautstärke <b id="vol-val"></b></span><input id="vol" type="range" min="0" max="1" step="0.05" value="0.8" /></label>
         <label class="field"><span>Atmosphäre & Musik <b id="amb-val"></b></span><input id="amb" type="range" min="0" max="1" step="0.05" value="0.5" /></label>
+        <label class="field"><span>Sprachchat-Lautstärke <b id="vvol-val"></b></span><input id="vvol" type="range" min="0" max="1.5" step="0.05" value="1" /></label>
+        <label class="check"><input id="ptt" type="checkbox" /> Push-to-Talk (Taste V halten)</label>
         <label class="check"><input id="bob" type="checkbox" checked /> Kopfwackeln</label>
         <label class="check"><input id="shadows" type="checkbox" checked /> Schatten</label>
         <button id="btn-resume" class="btn primary">Weiterspielen</button>

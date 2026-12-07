@@ -8,6 +8,8 @@ import type {
 import { Game } from './game';
 import { loadAssets } from './assets';
 import { sound } from './sound';
+import { Voice } from './voice';
+import { setupGuide } from './guide';
 import { Play } from './play';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -34,10 +36,15 @@ const game = new Game($('game'), {
 });
 
 const play = new Play(socket, game, (t, k) => toast(t, k), () => updateCursorOverlay());
+const voice = new Voice(socket);
+setupGuide();
+if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+}
 
 // ---------- Einstellungen ----------
-interface Settings { sens: number; fov: number; bob: boolean; shadows: boolean; vol: number; amb: number }
-const settings: Settings = { sens: 1, fov: 80, bob: true, shadows: true, vol: 0.8, amb: 0.5, ...loadJSON<Settings>(SETTINGS_KEY, localStorage) };
+interface Settings { sens: number; fov: number; bob: boolean; shadows: boolean; vol: number; amb: number; vvol: number; ptt: boolean }
+const settings: Settings = { sens: 1, fov: 80, bob: true, shadows: true, vol: 0.8, amb: 0.5, vvol: 1, ptt: false, ...loadJSON<Settings>(SETTINGS_KEY, localStorage) };
 function applySettings() {
   game.input.sensitivity = settings.sens;
   game.setFov(settings.fov);
@@ -53,6 +60,11 @@ function applySettings() {
   ($('amb') as HTMLInputElement).value = String(settings.amb);
   $('vol-val').textContent = `${Math.round(settings.vol * 100)} %`;
   $('amb-val').textContent = `${Math.round(settings.amb * 100)} %`;
+  ($('vvol') as HTMLInputElement).value = String(settings.vvol);
+  ($('ptt') as HTMLInputElement).checked = settings.ptt;
+  $('vvol-val').textContent = `${Math.round(settings.vvol * 100)} %`;
+  voice.volume = settings.vvol;
+  voice.pushToTalk = settings.ptt;
   sound.volume.master = settings.vol;
   sound.volume.ambience = settings.amb;
   sound.applyVolume();
@@ -60,6 +72,41 @@ function applySettings() {
 }
 $('sens').addEventListener('input', (e) => { settings.sens = Number((e.target as HTMLInputElement).value); applySettings(); });
 $('fov').addEventListener('input', (e) => { settings.fov = Number((e.target as HTMLInputElement).value); applySettings(); });
+$('vvol').addEventListener('input', (e) => { settings.vvol = Number((e.target as HTMLInputElement).value); applySettings(); });
+$('ptt').addEventListener('change', (e) => { settings.ptt = (e.target as HTMLInputElement).checked; applySettings(); });
+$('btn-voice').addEventListener('click', async () => {
+  if (voice.enabled) { voice.disable(); toast('Sprachchat aus'); }
+  else {
+    const err = await voice.enable();
+    if (err) { toast(err, 'warn'); return; }
+    voice.onRoster(roster, selfId);
+    toast(settings.ptt ? 'Sprachchat an – Taste V halten zum Sprechen' : 'Sprachchat an – Leute in deiner Nähe hören dich');
+  }
+  renderVoiceBtn();
+});
+function renderVoiceBtn() {
+  const b = $('btn-voice');
+  b.textContent = voice.enabled ? `🎤 an (${voice.connectedCount()})` : '🎤 Sprachchat';
+  b.classList.toggle('on', voice.enabled);
+}
+setInterval(() => {
+  if (!inGame) return;
+  voice.update({
+    selfId, state: play.state, you: play.you, roster,
+    self: { x: game.x, z: game.z, yaw: game.yaw },
+    others: () => game.visiblePlayers(),
+  });
+  const box = $('speaking');
+  const names = [...voice.speaking].map((id) => roster.find((r) => r.id === id)).filter(Boolean) as RosterEntry[];
+  box.innerHTML = '';
+  for (const r of names) {
+    const d = document.createElement('div');
+    d.textContent = `🔊 ${r.name}${r.id === selfId ? ' (du)' : ''}`;
+    d.style.borderColor = PLAYER_COLORS[r.colorId]?.hex ?? '#9ccc65';
+    box.append(d);
+  }
+  renderVoiceBtn();
+}, 80);
 $('vol').addEventListener('input', (e) => { settings.vol = Number((e.target as HTMLInputElement).value); applySettings(); });
 $('amb').addEventListener('input', (e) => { settings.amb = Number((e.target as HTMLInputElement).value); applySettings(); });
 const unlockAudio = () => { sound.unlock(); sound.applyVolume(); if (inGame) sound.setAmbience('day'); };
@@ -157,6 +204,7 @@ function enterGame(r: JoinResult) {
 
 function showMenu() {
   inGame = false;
+  voice.disable();
   sound.setAmbience('off');
   game.stop();
   $('menu').classList.remove('hidden');
@@ -179,6 +227,7 @@ socket.on('chat', addChat);
 
 function updateRoster(r: RosterEntry[]) {
   roster = r;
+  voice.onRoster(r, selfId);
   game.applyRoster(r);
   play.onRoster(r);
   $('hud-count').textContent = String(r.filter((p) => p.connected).length);
@@ -267,7 +316,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ') play.openSabotage();
   if (e.code === 'KeyM') play.map.toggle();
 });
+window.addEventListener('keydown', (e) => { if (e.code === 'KeyV' && document.activeElement !== chatInput) voice.pttDown = true; });
 window.addEventListener('keyup', (e) => {
+  if (e.code === 'KeyV') voice.pttDown = false;
   if (e.code === 'KeyE') play.release();
 });
 
@@ -341,4 +392,4 @@ function saveJSON(key: string, v: unknown, store: Storage) {
 }
 
 // Für automatische Tests
-(window as unknown as { __deception: unknown }).__deception = { game, socket, play, get roster() { return roster; } };
+(window as unknown as { __deception: unknown }).__deception = { game, socket, play, voice, get roster() { return roster; } };

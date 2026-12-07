@@ -22,6 +22,8 @@ function setup(n = 7) {
   game.start(ps[0]);
   // Rollen fest setzen: P0 Wolf, P1 Seher, P2 Wächter, Rest Dorf
   ps.forEach((p, i) => { p.role = i === 0 ? 'wolf' : i === 1 ? 'seer' : i === 2 ? 'guardian' : 'villager'; p.charges = {}; p.protectedTonight = false; });
+  const g = game as unknown as { taskTotal: number; recountTasks(): number };
+  g.taskTotal = g.recountTasks();
   return { room, game, ps };
 }
 function toNight(game: Game) {

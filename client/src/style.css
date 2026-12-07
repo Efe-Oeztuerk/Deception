@@ -152,6 +152,26 @@ input { font: inherit; }
 .touch-btn.ability { right: 180px; bottom: 60px; width: 60px; height: 60px; font-size: 18px; }
 
 /* ---------- Meilenstein 3/4 ---------- */
+.guide-card { width: min(640px, 94vw); max-height: 88vh; text-align: left; z-index: 25; }
+#guide { z-index: 25; }
+.guide-tabs { display: flex; gap: 6px; }
+.guide-tabs button { flex: 1; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: #1c212d; }
+.guide-tabs button.on { border-color: var(--accent); color: var(--accent); }
+.guide-body { overflow: auto; max-height: 64vh; font-size: 14px; line-height: 1.5; padding-right: 6px; }
+.guide-body h4 { margin: 14px 0 4px; color: var(--accent); }
+.guide-body p, .guide-body li { color: var(--text); }
+.g-role { margin: 6px 0; }
+.g-role span { color: var(--muted); font-size: 13px; }
+.g-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0; }
+.g-table td, .g-table th { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+.g-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0; }
+.g-stats div { padding: 10px; border-radius: 10px; background: #1c212d; text-align: center; display: flex; flex-direction: column; }
+.g-stats b { font-size: 22px; color: var(--accent); }
+.g-stats span { font-size: 12px; color: var(--muted); }
+.speaking { position: absolute; left: 12px; bottom: 250px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.speaking div { padding: 3px 10px; border-radius: 999px; background: rgba(10,12,18,.7); border: 1px solid #9ccc65; }
+#btn-voice.on { border-color: #9ccc65; color: #c5e1a5; }
+#btn-voice.muted { border-color: var(--danger); }
 .tasks { margin-top: 4px; width: 230px; padding: 8px 10px; background: rgba(10,12,18,.65); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
 .tasks-head { font-weight: 700; margin-bottom: 4px; }
 .tasks-head span { color: var(--muted); font-weight: 400; }

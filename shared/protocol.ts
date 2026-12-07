@@ -14,6 +14,7 @@ export interface RosterEntry {
   houseId: number;
   isBot: boolean;
   model: number; // Charaktermodell 0..4
+  voice: boolean; // Sprachchat aktiv
 }
 
 export interface JoinResult {
@@ -161,6 +162,8 @@ export interface ClientToServer {
   start: () => void;
   action: (a: ActionMsg) => void;
   vote: (target: string) => void; // Spieler-ID oder 'skip'
+  voice: (on: boolean) => void;
+  rtc: (msg: { to: string; data: unknown }) => void;
 }
 
 export interface ServerToClient {
@@ -174,4 +177,5 @@ export interface ServerToClient {
   bodies: (b: Body[]) => void;
   event: (e: GameEvent) => void;
   gameover: (g: GameOverMsg) => void;
+  rtc: (msg: { from: string; data: unknown }) => void;
 }
