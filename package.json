@@ -4,12 +4,16 @@
   "private": true,
   "description": "DECEPTION – 3D First-Person Social-Deduction-Spiel (Among Us x Werwolf) im Browser",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "concurrently -k -n server,client \"tsx watch server/index.ts\" \"vite\"",
     "build": "tsc --noEmit -p tsconfig.json && vite build",
     "start": "tsx server/index.ts",
-    "test": "tsx scripts/test-multiplayer.ts"
+    "test": "tsx scripts/test-multiplayer.ts",
+    "test:rules": "tsx scripts/test-rules.ts",
+    "test:game": "tsx scripts/test-game.ts"
   },
   "dependencies": {
     "express": "^4.21.2",

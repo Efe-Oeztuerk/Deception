@@ -7,7 +7,8 @@ import {
   PLAYER_COLORS, PLAYER_RADIUS, RECONNECT_WINDOW_MS, SPRINT_SPEED,
 } from '../shared/constants';
 import { resolveCollision, spawnPoint } from '../shared/map';
-import type { ChatMsg, InputMsg, RosterEntry, SnapEntry } from '../shared/protocol';
+import type { Role } from '../shared/game';
+import type { ChatMsg, InputMsg, RosterEntry } from '../shared/protocol';
 
 export interface Player {
   id: string;
@@ -23,6 +24,26 @@ export interface Player {
   inputCount: number; inputWindowStart: number;
   lastChatAt: number;
   disconnectedAt: number | null;
+  // Spielzustand
+  isBot: boolean;
+  alive: boolean;
+  role: Role | null;
+  home: boolean;
+  abilityUsed: boolean;
+  lastGuarded: string | null;
+  killReadyAt: number;
+  bellsLeft: number;
+  breaking: { houseId: number; until: number } | null;
+  frozen: boolean; // Meeting/zu Hause: Position fest
+  bot?: BotBrain;
+}
+
+export interface BotBrain {
+  path: number[];
+  goal: 'wander' | 'home' | 'hunt' | 'idle';
+  nextThink: number;
+  targetHouse: number | null;
+  voteAt: number;
 }
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // ohne 0/O/1/I
@@ -37,7 +58,7 @@ export class Room {
 
   get connectedCount() { return [...this.players.values()].filter((p) => p.disconnectedAt === null).length; }
 
-  addPlayer(rawName: string, socketId: string): Player | string {
+  addPlayer(rawName: string, socketId: string | null, isBot = false): Player | string {
     if (this.players.size >= MAX_PLAYERS) return 'Die Lobby ist voll (16 Spieler).';
     const name = this.uniqueName(sanitizeName(rawName));
     if (!name) return 'Bitte gib einen Namen ein.';
@@ -55,9 +76,11 @@ export class Room {
       x: spawn.x, z: spawn.z, yaw: spawn.yaw, pitch: 0, anim: 0,
       lastInputAt: now, lastSeq: 0, inputCount: 0, inputWindowStart: now,
       lastChatAt: 0, disconnectedAt: null,
+      isBot, alive: true, role: null, home: false, abilityUsed: false, lastGuarded: null,
+      killReadyAt: 0, bellsLeft: 1, breaking: null, frozen: false,
     };
     this.players.set(p.id, p);
-    if (!this.hostId) this.hostId = p.id;
+    if (!this.hostId && !isBot) this.hostId = p.id;
     return p;
   }
 
@@ -77,7 +100,7 @@ export class Room {
   /** Neuer Host = am längsten anwesender verbundener Spieler. */
   pickNewHost() {
     const candidates = [...this.players.values()]
-      .filter((p) => p.disconnectedAt === null)
+      .filter((p) => p.disconnectedAt === null && !p.isBot)
       .sort((a, b) => a.joinedAt - b.joinedAt);
     this.hostId = candidates[0]?.id ?? null;
   }
@@ -114,6 +137,10 @@ export class Room {
     const dx = msg.x - p.x, dz = msg.z - p.z;
     const dist = Math.hypot(dx, dz);
 
+    p.yaw = msg.yaw;
+    p.pitch = Math.max(-1.5, Math.min(1.5, msg.pitch));
+    if (p.frozen) return dist < 0.6; // Meeting oder zu Hause: Position bleibt
+
     let ok = true;
     let tx = msg.x, tz = msg.z;
     if (dist > maxDist) {
@@ -122,11 +149,10 @@ export class Room {
       tz = p.z + (dz / dist) * maxDist;
       ok = false;
     }
-    const res = resolveCollision(tx, tz, PLAYER_RADIUS);
+    // Geister gehen durch Wände
+    const res = p.alive ? resolveCollision(tx, tz, PLAYER_RADIUS) : { x: Math.max(-80, Math.min(80, tx)), z: Math.max(-80, Math.min(80, tz)) };
     if (Math.hypot(res.x - tx, res.z - tz) > 0.25) ok = false;
     p.x = res.x; p.z = res.z;
-    p.yaw = msg.yaw;
-    p.pitch = Math.max(-1.5, Math.min(1.5, msg.pitch));
     const animIdx = ANIM_STATES.indexOf(msg.anim);
     p.anim = animIdx >= 0 ? animIdx : 0;
     return ok;
@@ -146,17 +172,11 @@ export class Room {
       .sort((a, b) => a.joinedAt - b.joinedAt)
       .map((p) => ({
         id: p.id, name: p.name, colorId: p.colorId, houseId: p.houseId,
-        isHost: p.id === this.hostId, connected: p.disconnectedAt === null,
+        isHost: p.id === this.hostId, connected: p.disconnectedAt === null, isBot: p.isBot,
       }));
   }
 
-  snapshot(): SnapEntry[] {
-    const out: SnapEntry[] = [];
-    for (const p of this.players.values()) {
-      out.push([p.id, round2(p.x), round2(p.z), round3(p.yaw), round3(p.pitch), p.anim]);
-    }
-    return out;
-  }
+  get humans() { return [...this.players.values()].filter((p) => !p.isBot); }
 
   private uniqueName(name: string): string {
     if (!name) return name;
@@ -191,7 +211,7 @@ export class RoomManager {
   /** Leere Räume aufräumen. */
   cleanup() {
     for (const [code, room] of this.rooms) {
-      if (room.players.size === 0) this.rooms.delete(code);
+      if (room.humans.length === 0) this.rooms.delete(code);
     }
   }
 }
@@ -202,5 +222,3 @@ export function sanitizeName(raw: unknown): string {
 }
 
 const isFiniteNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
-const round2 = (n: number) => Math.round(n * 100) / 100;
-const round3 = (n: number) => Math.round(n * 1000) / 1000;

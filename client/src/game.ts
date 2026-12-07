@@ -6,13 +6,14 @@ import {
   STAMINA_MAX, STAMINA_REGEN_DELAY, WALK_SPEED, type AnimState,
 } from '../../shared/constants';
 import { resolveCollision, zoneAt } from '../../shared/map';
-import type { CorrectionMsg, InputMsg, RosterEntry, SnapshotMsg } from '../../shared/protocol';
+import type { Phase } from '../../shared/game';
+import { FLAG_GHOST, FLAG_WOLF, type Body, type CorrectionMsg, type InputMsg, type RosterEntry, type SnapshotMsg } from '../../shared/protocol';
 import { createAvatar, type Avatar } from './avatar';
 import { Input } from './input';
 import { buildWorld, type World } from './world';
 
 interface Sample { t: number; x: number; z: number; yaw: number; pitch: number; anim: number }
-interface Remote { avatar: Avatar; samples: Sample[]; lastX: number; lastZ: number; speed: number }
+interface Remote { avatar: Avatar; samples: Sample[]; lastX: number; lastZ: number; speed: number; flags: number; seen: number; anon: boolean }
 
 const INTERP_DELAY = 120; // ms
 
@@ -46,10 +47,16 @@ export class Game {
   private lastSentState = '';
   private anim: AnimState = 'idle';
   private lastZone = '';
-  private night = 0; // 0 = Tag, 1 = Nacht
-  private nightTarget = 0;
+  private light = 0; // 0 = Tag, 1 = Dämmerung, 2 = Nacht
+  private lightTarget = 0;
+  private lobbyPreviewNight = false;
+  private bodies = new Map<string, Avatar>();
+  private snapCount = 0;
   bobEnabled = true;
   running = false;
+  frozen = false;
+  ghost = false;
+  phase: Phase = 'lobby';
 
   constructor(private container: HTMLElement, private cb: GameCallbacks) {
     const mobile = window.matchMedia('(pointer: coarse)').matches;
@@ -104,7 +111,48 @@ export class Game {
 
   setFov(fov: number) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
   setShadows(on: boolean) { this.sun.castShadow = on; }
-  toggleNightPreview(): boolean { this.nightTarget = this.nightTarget ? 0 : 1; return this.nightTarget === 1; }
+  toggleNightPreview(): boolean {
+    this.lobbyPreviewNight = !this.lobbyPreviewNight;
+    this.setPhase(this.phase);
+    return this.lobbyPreviewNight;
+  }
+
+  setPhase(phase: Phase) {
+    this.phase = phase;
+    const targets: Partial<Record<Phase, number>> = { dusk: 1, night: 2, morning: 0.6 };
+    this.lightTarget = phase === 'lobby' && this.lobbyPreviewNight ? 2 : targets[phase] ?? 0;
+  }
+
+  /** Geschätzte Serverzeit (ms). */
+  serverNow(): number { return performance.now() + (this.serverOffset ?? (Date.now() - performance.now())); }
+
+  teleport(x: number, z: number, yaw: number) {
+    this.x = x; this.z = z; this.yaw = yaw; this.pitch = 0;
+  }
+
+  setBodies(list: Body[], roster: RosterEntry[]) {
+    const ids = new Set(list.map((b) => b.id));
+    for (const [id, a] of this.bodies) if (!ids.has(id)) { this.scene.remove(a.root); a.dispose(); this.bodies.delete(id); }
+    for (const b of list) {
+      if (this.bodies.has(b.id)) continue;
+      const a = createAvatar();
+      a.setIdentity(roster.find((r) => r.id === b.id)?.name ?? '', b.colorId, false);
+      a.layDown(b.yaw);
+      a.root.position.set(b.x, 0, b.z);
+      this.scene.add(a.root);
+      this.bodies.set(b.id, a);
+    }
+  }
+
+  /** Andere Spieler, die gerade sichtbar sind. */
+  visiblePlayers(): { id: string; x: number; z: number; flags: number }[] {
+    const out = [];
+    for (const [id, r] of this.remotes) {
+      if (!r.avatar.root.visible) continue;
+      out.push({ id, x: r.avatar.root.position.x, z: r.avatar.root.position.z, flags: r.flags });
+    }
+    return out;
+  }
 
   applyRoster(roster: RosterEntry[]) {
     const ids = new Set(roster.map((r) => r.id));
@@ -115,7 +163,7 @@ export class Game {
       if (entry.id === this.selfId) continue;
       let r = this.remotes.get(entry.id);
       if (!r) {
-        r = { avatar: createAvatar(), samples: [], lastX: 0, lastZ: 0, speed: 0 };
+        r = { avatar: createAvatar(), samples: [], lastX: 0, lastZ: 0, speed: 0, flags: 0, seen: 0, anon: false };
         r.avatar.root.visible = false;
         this.scene.add(r.avatar.root);
         this.remotes.set(entry.id, r);
@@ -129,13 +177,38 @@ export class Game {
     const offset = s.t - now;
     // kleinster Offset = geringste Netzwerkverzögerung; langsam nachführen
     this.serverOffset = this.serverOffset === null ? offset : Math.min(offset, this.serverOffset + 2);
-    for (const [id, x, z, yaw, pitch, anim] of s.p) {
+    const n = ++this.snapCount;
+    for (const [id, x, z, yaw, pitch, anim, flags = 0] of s.p) {
       if (id === this.selfId) continue;
-      const r = this.remotes.get(id);
+      let r = this.remotes.get(id);
+      if (!r && id.startsWith('wolf-')) {
+        // anonymer Wolf: Name unbekannt
+        r = { avatar: createAvatar(), samples: [], lastX: x, lastZ: z, speed: 0, flags: -1, seen: n, anon: true };
+        r.avatar.setIdentity('???', 10, false);
+        r.avatar.root.visible = false;
+        this.scene.add(r.avatar.root);
+        this.remotes.set(id, r);
+      }
       if (!r) continue;
+      r.seen = n;
+      if (r.flags !== flags) {
+        r.flags = flags;
+        r.avatar.setForm((flags & FLAG_WOLF) !== 0, (flags & FLAG_GHOST) !== 0);
+        r.avatar.setTagVisible(!r.anon);
+      }
       r.samples.push({ t: s.t, x, z, yaw, pitch, anim });
       if (r.samples.length > 30) r.samples.shift();
-      if (!r.avatar.root.visible) { r.avatar.root.visible = true; r.avatar.root.position.set(x, 0, z); }
+      if (!r.avatar.root.visible) {
+        r.avatar.root.visible = true;
+        r.samples = [{ t: s.t, x, z, yaw, pitch, anim }];
+        r.avatar.root.position.set(x, 0, z);
+      }
+    }
+    // Wer nicht im Snapshot ist, ist gerade nicht sichtbar (Geist, im Haus …)
+    for (const [id, r] of this.remotes) {
+      if (r.seen === n) continue;
+      r.avatar.root.visible = false;
+      if (r.anon) { this.scene.remove(r.avatar.root); r.avatar.dispose(); this.remotes.delete(id); }
     }
   }
 
@@ -163,9 +236,9 @@ export class Game {
     this.yaw -= look.dx;
     this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch - look.dy));
 
-    const mv = this.input.move();
+    const mv = this.frozen ? { x: 0, y: 0 } : this.input.move();
     const moving = Math.hypot(mv.x, mv.y) > 0.05;
-    let speed = WALK_SPEED;
+    let speed = this.ghost ? WALK_SPEED * 1.3 : WALK_SPEED;
     let anim: AnimState = moving ? 'walk' : 'idle';
 
     if (this.input.sneak && moving) { speed = SNEAK_SPEED; anim = 'sneak'; }
@@ -192,7 +265,7 @@ export class Game {
       const rx = cos, rz = -sin; // rechts
       const nx = this.x + (fx * mv.y + rx * mv.x) * speed * dt;
       const nz = this.z + (fz * mv.y + rz * mv.x) * speed * dt;
-      const res = resolveCollision(nx, nz, PLAYER_RADIUS);
+      const res = this.ghost ? { x: Math.max(-79, Math.min(79, nx)), z: Math.max(-79, Math.min(79, nz)) } : resolveCollision(nx, nz, PLAYER_RADIUS);
       this.x = res.x; this.z = res.z;
       this.bobPhase += dt * speed * 2.2;
     }
@@ -248,19 +321,25 @@ export class Game {
   }
 
   private updateLighting(dt: number) {
-    if (Math.abs(this.night - this.nightTarget) < 1e-3) return;
-    this.night += Math.sign(this.nightTarget - this.night) * Math.min(Math.abs(this.nightTarget - this.night), dt * 0.5);
-    const n = this.night;
-    const day = new THREE.Color(0x9cc7e8), dusk = new THREE.Color(0x0d1422);
-    const sky = day.clone().lerp(dusk, n);
+    if (Math.abs(this.light - this.lightTarget) < 1e-3) return;
+    const step = Math.min(Math.abs(this.lightTarget - this.light), dt * 0.6);
+    this.light += Math.sign(this.lightTarget - this.light) * step;
+    const t = this.light;
+    const k = (a: number, b: number, c: number) => (t <= 1 ? a + (b - a) * t : b + (c - b) * (t - 1));
+    const kc = (a: number, b: number, c: number) => {
+      const ca = new THREE.Color(a), cb = new THREE.Color(b), cc = new THREE.Color(c);
+      return t <= 1 ? ca.lerp(cb, t) : cb.lerp(cc, t - 1);
+    };
+    const sky = kc(0x9cc7e8, 0xd99a66, 0x0b1120);
     (this.scene.background as THREE.Color).copy(sky);
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(sky);
-    fog.near = 45 - n * 33; fog.far = 160 - n * 115;
-    this.sun.intensity = 2.2 * (1 - n) + 0.18 * n;
-    this.sun.color.set(0xfff1d6).lerp(new THREE.Color(0x8fa6d8), n);
-    this.hemi.intensity = 1.1 * (1 - n) + 0.16 * n;
-    this.world.windowMat.emissive.set(0x000000).lerp(new THREE.Color(0xffb85c), n);
+    fog.near = k(45, 30, 10);
+    fog.far = k(160, 110, 42);
+    this.sun.intensity = k(2.2, 1.1, 0.14);
+    this.sun.color.copy(kc(0xfff1d6, 0xffa860, 0x8fa6d8));
+    this.hemi.intensity = k(1.1, 0.6, 0.14);
+    this.world.windowMat.emissive.copy(kc(0x000000, 0x7a4a20, 0xffb85c));
   }
 }
 

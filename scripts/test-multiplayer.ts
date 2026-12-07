@@ -64,7 +64,7 @@ async function main() {
   const mover = bots[0];
   const snapP = next<SnapshotMsg>(host, 'snap');
   const snap = await snapP;
-  check(snap && snap.p.length === 6, 'Host erhält Snapshots mit allen Spielern');
+  check(snap && snap.p.length === 5, 'Host erhält Snapshots mit allen anderen 5 Spielern');
 
   // normale Bewegung in kleinen Schritten
   let { x, z } = mover.r.spawn;

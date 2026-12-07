@@ -6,6 +6,7 @@ import type {
   ChatMsg, ClientToServer, JoinResponse, JoinResult, RosterEntry, ServerToClient,
 } from '../../shared/protocol';
 import { Game } from './game';
+import { Play } from './play';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -29,6 +30,8 @@ const game = new Game($('game'), {
     ($('stamina-fill').parentElement as HTMLElement).style.opacity = f >= 0.999 ? '0' : '1';
   },
 });
+
+const play = new Play(socket, game, (t, k) => toast(t, k), () => updateCursorOverlay());
 
 // ---------- Einstellungen ----------
 interface Settings { sens: number; fov: number; bob: boolean; shadows: boolean }
@@ -106,6 +109,7 @@ function enterGame(r: JoinResult) {
   if (game.input.isTouch) $('touch-ui').classList.remove('hidden');
   if (!inGame) $('chat-log').innerHTML = '';
   inGame = true;
+  play.reset(r.selfId);
   game.start(r.selfId, r.spawn);
   updateRoster(r.roster);
   if (!game.input.isTouch && !game.input.locked) $('click-to-play').classList.remove('hidden');
@@ -135,6 +139,7 @@ socket.on('chat', addChat);
 function updateRoster(r: RosterEntry[]) {
   roster = r;
   game.applyRoster(r);
+  play.onRoster(r);
   $('hud-count').textContent = String(r.filter((p) => p.connected).length);
   const list = $('players-list');
   list.innerHTML = '';
@@ -152,12 +157,12 @@ function updateRoster(r: RosterEntry[]) {
     const extra = document.createElement('span');
     extra.style.marginLeft = 'auto';
     extra.style.color = 'var(--muted)';
-    extra.textContent = `${p.isHost ? '👑 ' : ''}Haus ${p.houseId + 1}${p.connected ? '' : ' · getrennt'}`;
+    extra.textContent = `${p.isHost ? '👑 ' : ''}${p.isBot ? '🤖 ' : ''}Haus ${p.houseId + 1}${p.connected ? '' : ' · getrennt'}`;
     li.append(sw, name, extra);
     list.append(li);
   }
   const connected = r.filter((p) => p.connected).length;
-  $('hud-phase').textContent = connected >= 6
+  if (play.phase === 'lobby') $('hud-phase').textContent = connected >= 6
     ? 'Lobby – genug Spieler für eine Runde'
     : `Lobby – noch ${6 - connected} Spieler bis zum Start`;
 }
@@ -173,7 +178,8 @@ function addChat(m: ChatMsg) {
     const who = document.createElement('b');
     const c = PLAYER_COLORS[m.colorId];
     who.style.color = c?.hex ?? '#fff';
-    who.textContent = `${c?.symbol ?? ''} ${m.name}: `;
+    const prefix = m.channel === 'dead' ? '👻 ' : m.channel === 'wolves' ? '🐺 ' : '';
+    who.textContent = `${prefix}${c?.symbol ?? ''} ${m.name}: `;
     div.append(who, document.createTextNode(m.text));
   }
   const log = $('chat-log');
@@ -194,7 +200,7 @@ function closeChat() {
   $('chat').classList.remove('open');
   game.input.enabled = true;
   chatInput.blur();
-  if (!game.input.isTouch) game.input.requestLock();
+  if (!game.input.isTouch && !play.needsCursor()) game.input.requestLock();
 }
 chatInput.addEventListener('keydown', (e) => {
   e.stopPropagation();
@@ -210,21 +216,26 @@ $('btn-chat').addEventListener('click', openChat);
 window.addEventListener('keydown', (e) => {
   if (!inGame || document.activeElement === chatInput) return;
   if (e.code === 'KeyT' || e.code === 'Enter') { e.preventDefault(); openChat(); }
-  if (e.code === 'Tab') { e.preventDefault(); $('players-panel').classList.toggle('hidden'); }
-  if (e.code === 'KeyN') toast(game.toggleNightPreview() ? 'Nacht-Vorschau an' : 'Tag');
+  if (e.code === 'Tab') { e.preventDefault(); togglePlayers(); }
+  if (e.code === 'KeyN' && play.phase === 'lobby') toast(game.toggleNightPreview() ? 'Nacht-Vorschau an' : 'Tag');
+  if (e.code === 'KeyE') play.interact();
+  if (e.code === 'KeyF') play.ability();
 });
 
 // ---------- Pointer Lock / Pause ----------
 const canvas = game.renderer.domElement;
 $('click-to-play').addEventListener('click', () => game.input.requestLock());
-canvas.addEventListener('click', () => { if (inGame && !game.input.locked) game.input.requestLock(); });
-document.addEventListener('pointerlockchange', () => {
+canvas.addEventListener('click', () => { if (inGame && !game.input.locked && !play.needsCursor()) game.input.requestLock(); });
+document.addEventListener('pointerlockchange', () => updateCursorOverlay());
+function updateCursorOverlay() {
   if (!inGame || game.input.isTouch) return;
+  const cursor = play.needsCursor();
+  if (cursor && document.pointerLockElement) document.exitPointerLock();
   const locked = game.input.locked;
   const chatOpen = !chatInput.classList.contains('hidden');
   const paused = !$('pause').classList.contains('hidden');
-  $('click-to-play').classList.toggle('hidden', locked || chatOpen || paused);
-});
+  $('click-to-play').classList.toggle('hidden', locked || chatOpen || paused || cursor);
+}
 $('btn-menu').addEventListener('click', openPause);
 function openPause() {
   if (document.pointerLockElement) document.exitPointerLock();
@@ -235,7 +246,7 @@ function openPause() {
 $('btn-resume').addEventListener('click', () => {
   $('pause').classList.add('hidden');
   game.input.enabled = true;
-  game.input.requestLock();
+  if (!play.needsCursor()) game.input.requestLock();
 });
 $('btn-leave').addEventListener('click', () => {
   socket.emit('leave');
@@ -243,8 +254,12 @@ $('btn-leave').addEventListener('click', () => {
   sessionStorage.removeItem(SESSION_KEY);
   showMenu();
 });
-$('btn-players').addEventListener('click', () => $('players-panel').classList.toggle('hidden'));
-$('btn-close-players').addEventListener('click', () => $('players-panel').classList.add('hidden'));
+$('btn-players').addEventListener('click', togglePlayers);
+$('btn-close-players').addEventListener('click', () => { $('players-panel').classList.add('hidden'); updateCursorOverlay(); });
+function togglePlayers() {
+  $('players-panel').classList.toggle('hidden');
+  updateCursorOverlay();
+}
 $('btn-copy').addEventListener('click', async () => {
   const link = `${location.origin}/?code=${session?.code ?? ''}`;
   try { await navigator.clipboard.writeText(link); toast('Einladungslink kopiert'); }
@@ -262,12 +277,12 @@ function syncTouchBtns() {
 
 // ---------- Helfer ----------
 let toastTimer = 0;
-function toast(text: string) {
+function toast(text: string, kind = '') {
   const t = $('toast');
   t.textContent = text;
-  t.classList.remove('hidden');
+  t.className = `toast ${kind}`;
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => t.classList.add('hidden'), 2500);
+  toastTimer = window.setTimeout(() => t.classList.add('hidden'), kind === 'noise' || kind === 'warn' ? 4000 : 2800);
 }
 function loadJSON<T>(key: string, store: Storage): T | null {
   try { const v = store.getItem(key); return v ? (JSON.parse(v) as T) : null; } catch { return null; }
@@ -277,4 +292,4 @@ function saveJSON(key: string, v: unknown, store: Storage) {
 }
 
 // Für automatische Tests
-(window as unknown as { __deception: unknown }).__deception = { game, socket, get roster() { return roster; } };
+(window as unknown as { __deception: unknown }).__deception = { game, socket, play, get roster() { return roster; } };

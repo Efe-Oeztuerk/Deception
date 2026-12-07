@@ -90,3 +90,58 @@ input { font: inherit; }
 .touch-btn.sneak { right: 110px; bottom: 40px; }
 .touch-btn.chatbtn { right: 24px; bottom: 200px; width: 56px; height: 56px; }
 @media (pointer: coarse) { .help { display: none; } .chat { bottom: 140px; } }
+
+/* ---------- Meilenstein 2 ---------- */
+.sub { margin-top: 6px; padding: 4px 12px; text-align: center; font-size: 13px; color: #f3d9a6; background: rgba(10,12,18,.65); border-radius: 999px; }
+#hud-timer { margin-left: 6px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.role-chip { font-weight: 700; }
+.prompt { position: absolute; left: 50%; top: calc(50% + 40px); transform: translateX(-50%); padding: 8px 14px; background: rgba(10,12,18,.75); border: 1px solid var(--line); border-radius: 10px; font-size: 15px; white-space: nowrap; }
+.prompt kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin-right: 6px; border-radius: 5px; background: var(--accent); color: #1b1408; font-weight: 700; text-align: center; font-family: inherit; }
+.ghost-badge { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); padding: 6px 12px; background: rgba(120,140,200,.35); border: 1px solid rgba(180,200,255,.5); border-radius: 999px; font-size: 13px; }
+
+.role-card { width: min(420px, 90vw); padding: 28px; background: var(--card); border: 2px solid var(--role, var(--accent)); border-radius: 18px; text-align: center; box-shadow: 0 0 60px color-mix(in srgb, var(--role, #e0a24a) 40%, transparent); animation: pop .5s ease-out; }
+.role-card h2 { margin: 4px 0 10px; font-size: 38px; color: var(--role, var(--accent)); }
+.role-pre { margin: 0; color: var(--muted); text-transform: uppercase; letter-spacing: 3px; font-size: 12px; }
+.role-short { margin: 0 0 10px; font-style: italic; }
+.role-goal { margin: 0 0 10px; font-weight: 600; }
+.role-ability { margin: 0; color: var(--muted); font-size: 14px; }
+.role-team { margin: 12px 0 0; color: #f08a86; font-size: 14px; }
+@keyframes pop { from { transform: scale(.85) rotateY(90deg); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.home-overlay { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at center, rgba(40,26,14,.82), rgba(5,4,3,.96)); z-index: 12; text-align: center; }
+.home-overlay h2 { margin: 0 0 8px; color: #f3c27a; }
+.home-overlay p { max-width: 420px; margin: 0 auto 16px; color: var(--muted); }
+
+.meeting { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); width: min(720px, 94vw); max-height: calc(100vh - 140px); overflow: auto; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; z-index: 13; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.meeting h2 { margin: 0; }
+.meeting-grid { width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.vote-card { position: relative; display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: #1c212d; text-align: left; font-size: 14px; }
+.vote-card.dead { opacity: .4; text-decoration: line-through; }
+.vote-card.mine { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.vote-card.exiled { border-color: var(--danger); background: rgba(217,83,79,.2); }
+.vote-card .badge { margin-left: auto; font-size: 12px; color: var(--muted); }
+.vote-card .tick { position: absolute; top: 4px; right: 6px; font-size: 11px; color: #9ccc65; }
+.vote-card:disabled { cursor: default; }
+
+.picker { top: auto; bottom: 90px; left: 50%; right: auto; transform: translateX(-50%); }
+.picker-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.picker-list button { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: #1c212d; text-align: left; }
+.picker-list button:disabled { opacity: .4; }
+
+.overlay-card.wide { width: min(460px, 92vw); }
+.go-roles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; text-align: left; font-size: 14px; }
+.go-roles li { display: flex; align-items: center; gap: 6px; }
+.go-roles .dead { opacity: .5; }
+
+.settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; font-size: 13px; color: var(--muted); }
+.settings-grid label { display: flex; flex-direction: column; gap: 4px; }
+.settings-grid select { padding: 6px; border-radius: 8px; background: #0d1017; color: var(--text); border: 1px solid var(--line); }
+.settings-grid .check { flex-direction: row; }
+.row { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.row .btn { flex: 1; }
+
+.toast.warn { border-color: var(--danger); }
+.toast.good { border-color: #7cb342; }
+.toast.noise { border-color: #f3c27a; color: #f3c27a; }
+.touch-btn.act { right: 110px; bottom: 130px; width: 60px; height: 60px; font-size: 18px; }
+.touch-btn.ability { right: 180px; bottom: 60px; width: 60px; height: 60px; font-size: 18px; }

@@ -37,19 +37,23 @@
         <div id="hud-zone" class="zone">Marktplatz</div>
       </div>
       <div class="hud-top-center">
-        <div class="phase"><span id="hud-phase-icon">☀</span> <span id="hud-phase">Lobby – warte auf Spieler</span></div>
+        <div class="phase"><span id="hud-phase-icon">☀</span> <span id="hud-phase">Lobby – warte auf Spieler</span> <b id="hud-timer"></b></div>
+        <div id="hud-sub" class="sub hidden"></div>
       </div>
       <div class="hud-top-right">
+        <button id="btn-role" class="chip role-chip hidden"></button>
         <button id="btn-players" class="chip">Spieler <b id="hud-count">1</b>/16</button>
         <button id="btn-menu" class="chip">Menü</button>
       </div>
       <div class="crosshair"></div>
+      <div id="prompt" class="prompt hidden"></div>
+      <div id="ghost-badge" class="ghost-badge hidden">Du bist ein Geist – nur andere Geister sehen dich</div>
       <div class="stamina"><div id="stamina-fill"></div></div>
       <div id="chat" class="chat">
         <div id="chat-log" class="chat-log"></div>
         <input id="chat-input" class="chat-input hidden" maxlength="200" placeholder="Nachricht … (Enter)" />
       </div>
-      <div id="help" class="help">WASD laufen · Shift sprinten · C schleichen · T Chat · Tab Spieler · N Nacht-Vorschau</div>
+      <div id="help" class="help">WASD laufen · Shift sprinten · C schleichen · E benutzen · F Fähigkeit · T Chat · Tab Spieler &amp; Start</div>
 
       <!-- Touch-Steuerung -->
       <div id="touch-ui" class="touch hidden">
@@ -57,6 +61,8 @@
         <button id="btn-sprint" class="touch-btn sprint">Sprint</button>
         <button id="btn-sneak" class="touch-btn sneak">Schleichen</button>
         <button id="btn-chat" class="touch-btn chatbtn">Chat</button>
+        <button id="btn-act" class="touch-btn act">E</button>
+        <button id="btn-ability" class="touch-btn ability">F</button>
       </div>
     </section>
 
@@ -68,12 +74,59 @@
       </div>
     </section>
 
-    <!-- Spielerliste -->
+    <!-- Spielerliste + Host-Einstellungen -->
     <section id="players-panel" class="panel hidden">
       <h3>Spieler im Dorf</h3>
       <ul id="players-list"></ul>
-      <p class="hint">Rollen, Tag/Nacht und Abstimmungen kommen im nächsten Meilenstein.</p>
+      <div id="lobby-settings"></div>
       <button id="btn-close-players" class="btn small">Schließen</button>
+    </section>
+
+    <!-- Rollenkarte -->
+    <section id="reveal" class="overlay hidden">
+      <div class="role-card">
+        <p class="role-pre">Deine Rolle</p>
+        <h2 id="reveal-name"></h2>
+        <p id="reveal-short" class="role-short"></p>
+        <p id="reveal-goal" class="role-goal"></p>
+        <p id="reveal-ability" class="role-ability"></p>
+        <p id="reveal-team" class="role-team"></p>
+      </div>
+    </section>
+
+    <!-- Zu Hause -->
+    <section id="home-overlay" class="home-overlay hidden">
+      <div>
+        <h2>Du bist zu Hause</h2>
+        <p id="home-text"></p>
+        <button id="btn-leave-home" class="btn">Haus verlassen [E]</button>
+      </div>
+    </section>
+
+    <!-- Meeting -->
+    <section id="meeting" class="meeting hidden">
+      <h2 id="meeting-title"></h2>
+      <p id="meeting-sub" class="hint"></p>
+      <div id="meeting-grid" class="meeting-grid"></div>
+      <button id="btn-skip" class="btn small">Überspringen</button>
+      <p class="hint">Chat mit T oder Enter</p>
+    </section>
+
+    <!-- Fähigkeit wählen -->
+    <section id="picker" class="panel picker hidden">
+      <h3 id="picker-title"></h3>
+      <div id="picker-list" class="picker-list"></div>
+      <button id="btn-close-picker" class="btn small">Abbrechen</button>
+    </section>
+
+    <!-- Spielende -->
+    <section id="gameover" class="overlay hidden">
+      <div class="overlay-card wide">
+        <h2 id="go-title"></h2>
+        <p id="go-reason"></p>
+        <ul id="go-roles" class="go-roles"></ul>
+        <p class="hint">Gleich geht es zurück in die Lobby.</p>
+      </div>
     </section>
 
     <!-- Pausenmenü -->

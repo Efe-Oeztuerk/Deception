@@ -2,6 +2,7 @@
 // Der Server ist autoritativ: Clients schicken nur Eingaben/Anfragen.
 
 import type { AnimState } from './constants';
+import type { GameSettings, Phase, Role, Team } from './game';
 
 export interface RosterEntry {
   id: string;
@@ -10,6 +11,7 @@ export interface RosterEntry {
   isHost: boolean;
   connected: boolean;
   houseId: number;
+  isBot: boolean;
 }
 
 export interface JoinResult {
@@ -38,8 +40,10 @@ export interface InputMsg {
   seq: number;
 }
 
-/** Kompakter Snapshot: [id, x, z, yaw, pitch, animIndex] */
-export type SnapEntry = [string, number, number, number, number, number];
+/** Kompakter Snapshot: [id, x, z, yaw, pitch, animIndex, flags] – flags: 1 = Wolfsform, 2 = Geist */
+export type SnapEntry = [string, number, number, number, number, number, number];
+export const FLAG_WOLF = 1;
+export const FLAG_GHOST = 2;
 
 export interface SnapshotMsg {
   t: number;
@@ -59,7 +63,59 @@ export interface ChatMsg {
   text: string;
   t: number;
   system?: boolean;
+  channel?: 'all' | 'dead' | 'wolves';
 }
+
+/** Öffentlicher Spielzustand – für alle gleich. */
+export interface PublicState {
+  phase: Phase;
+  endsAt: number; // Serverzeit
+  round: number;
+  alive: string[];
+  settings: GameSettings;
+  meeting?: { reason: 'morning' | 'bell'; caller?: string; deaths: string[] };
+  voted?: string[]; // wer schon abgestimmt hat
+  result?: { exiled: string | null; role?: Role; tally: Record<string, number>; votes?: Record<string, string> };
+  bellsLeft: Record<string, number>;
+  killsLeft?: number; // nur für Wölfe sinnvoll, sonst undefined
+}
+
+/** Private Informationen – nur für den jeweiligen Spieler. */
+export interface PrivateState {
+  role: Role | null;
+  team: Team | null;
+  wolves: string[]; // nur für Wölfe gefüllt
+  alive: boolean;
+  home: boolean;
+  abilityUsed: boolean;
+  lastGuarded: string | null;
+  killReadyAt: number;
+  killsLeft: number;
+}
+
+export interface Body { id: string; x: number; z: number; colorId: number; yaw: number }
+
+export interface GameEvent {
+  kind: 'info' | 'warn' | 'good' | 'noise';
+  text: string;
+  x?: number;
+  z?: number;
+}
+
+export interface GameOverMsg {
+  winner: 'village' | 'wolves';
+  reason: string;
+  roles: { id: string; name: string; colorId: number; role: Role; alive: boolean }[];
+}
+
+export type ActionMsg =
+  | { type: 'bell' }
+  | { type: 'home' }
+  | { type: 'leaveHome' }
+  | { type: 'kill'; target: string }
+  | { type: 'break'; houseId: number }
+  | { type: 'seer'; target: string }
+  | { type: 'guard'; target: string };
 
 export interface ClientToServer {
   create: (data: { name: string }, cb: (r: JoinResponse) => void) => void;
@@ -68,11 +124,22 @@ export interface ClientToServer {
   input: (data: InputMsg) => void;
   chat: (text: string) => void;
   leave: () => void;
+  settings: (patch: Partial<GameSettings>) => void;
+  bots: (delta: number) => void;
+  start: () => void;
+  action: (a: ActionMsg) => void;
+  vote: (target: string) => void; // Spieler-ID oder 'skip'
 }
 
 export interface ServerToClient {
   roster: (roster: RosterEntry[]) => void;
   snap: (s: SnapshotMsg) => void;
   correct: (c: CorrectionMsg) => void;
+  teleport: (t: { x: number; z: number; yaw: number }) => void;
   chat: (m: ChatMsg) => void;
+  state: (s: PublicState) => void;
+  you: (p: PrivateState) => void;
+  bodies: (b: Body[]) => void;
+  event: (e: GameEvent) => void;
+  gameover: (g: GameOverMsg) => void;
 }

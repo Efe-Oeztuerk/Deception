@@ -7,8 +7,39 @@ import { PLAYER_COLORS } from '../../shared/constants';
 export interface Avatar {
   root: THREE.Group;
   setIdentity(name: string, colorId: number, sleeping: boolean): void;
+  setForm(wolf: boolean, ghost: boolean): void;
+  setTagVisible(v: boolean): void;
+  layDown(yaw: number): void;
   animate(dt: number, speed: number, anim: number, pitch: number): void;
   dispose(): void;
+}
+
+// Werwolf-Form (Platzhalter): massig, dunkles Fell, rote Augen
+const furMat = new THREE.MeshLambertMaterial({ color: 0x3b3430 });
+const wolfEyeMat = new THREE.MeshBasicMaterial({ color: 0xff3020 });
+function buildWolf(): THREE.Group {
+  const g = new THREE.Group();
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 0.9, 4, 10), furMat);
+  torso.position.set(0, 1.25, 0.05);
+  torso.rotation.x = 0.35;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), furMat);
+  head.position.set(0, 2.05, -0.3);
+  const snout = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.5, 8), furMat);
+  snout.rotation.x = -Math.PI / 2;
+  snout.position.set(0, 1.98, -0.72);
+  const earGeo = new THREE.ConeGeometry(0.1, 0.32, 6);
+  const earL = new THREE.Mesh(earGeo, furMat), earR = new THREE.Mesh(earGeo, furMat);
+  earL.position.set(-0.18, 2.4, -0.25); earR.position.set(0.18, 2.4, -0.25);
+  const eyeG = new THREE.SphereGeometry(0.06, 6, 6);
+  const eL = new THREE.Mesh(eyeG, wolfEyeMat), eR = new THREE.Mesh(eyeG, wolfEyeMat);
+  eL.position.set(-0.13, 2.1, -0.6); eR.position.set(0.13, 2.1, -0.6);
+  const legGeo2 = new THREE.CapsuleGeometry(0.15, 0.6, 3, 6);
+  const lL = new THREE.Mesh(legGeo2, furMat), lR = new THREE.Mesh(legGeo2, furMat);
+  lL.position.set(-0.22, 0.45, 0); lR.position.set(0.22, 0.45, 0);
+  lL.name = 'legL'; lR.name = 'legR';
+  for (const m of [torso, head, snout, earL, earR, lL, lR]) m.castShadow = true;
+  g.add(torso, head, snout, earL, earR, eL, eR, lL, lR);
+  return g;
 }
 
 const skinMat = new THREE.MeshLambertMaterial({ color: 0xe8c39e });
@@ -55,10 +86,17 @@ export function createAvatar(): Avatar {
   tag.scale.set(1.6, 0.4, 1);
   tag.position.y = 2.45;
 
-  root.add(body, legL, legR, head, tag);
+  const human = new THREE.Group();
+  human.add(body, legL, legR, head);
+  const wolf = buildWolf();
+  wolf.visible = false;
+  root.add(human, wolf, tag);
 
   let phase = 0;
   let sleeping = false;
+  let isWolf = false;
+  let lying = false;
+  const allMats = [bodyMat, hatMat];
 
   return {
     root,
@@ -80,7 +118,33 @@ export function createAvatar(): Avatar {
       ctx.fillText(`${c.symbol} ${name}${isSleeping ? ' (zzz)' : ''}`, 128, 33, 236);
       tagTex.needsUpdate = true;
     },
+    setForm(wolfForm, ghost) {
+      isWolf = wolfForm;
+      human.visible = !wolfForm;
+      wolf.visible = wolfForm;
+      for (const m of allMats) { m.transparent = ghost; m.opacity = ghost ? 0.35 : 1; m.depthWrite = !ghost; }
+      tag.position.y = wolfForm ? 2.9 : 2.45;
+    },
+    setTagVisible(v) { tag.visible = v; },
+    layDown(yaw) {
+      lying = true;
+      tag.visible = false;
+      human.rotation.x = -Math.PI / 2;
+      human.position.y = 0.35;
+      human.position.z = 1;
+      root.rotation.y = yaw;
+      head.rotation.x = 0;
+      eyeL.scale.set(1.6, 0.4, 1); eyeR.scale.set(1.6, 0.4, 1);
+    },
     animate(dt, speed, anim, pitch) {
+      if (lying) return;
+      if (isWolf) {
+        phase += dt * (speed > 0.1 ? 6 + speed : 0);
+        const sw = speed > 0.1 ? Math.sin(phase) * 0.6 : 0;
+        wolf.getObjectByName('legL')!.rotation.x = sw;
+        wolf.getObjectByName('legR')!.rotation.x = -sw;
+        return;
+      }
       if (sleeping) {
         body.rotation.x = 0; head.rotation.x = 0.4;
         return;

@@ -3,17 +3,23 @@
 3D-First-Person-Social-Deduction-Spiel im Browser: **Among Us × Werwolf** in einem begehbaren Dorf.
 Tags werden Aufgaben erledigt und sabotiert, nachts jagen die Wölfe, Meetings entscheiden, wer verbannt wird.
 
-## Stand: Meilenstein 1 – Dorf & Lobby
+## Stand: Meilenstein 2 – Spielrunde
 
-- Begehbares Graybox-Dorf „Düsterwald“ (Marktplatz, 16 Spielerhäuser, Werkstatt & Mühle, Ruinen, Kirche, Hof, Hafen, Wald)
-- First-Person-Steuerung: Laufen, Sprinten mit Ausdauer, Schleichen, Kopfwackeln, Maus + Touch (Handy)
-- Lobby erstellen / mit 4-stelligem Code oder Link beitreten, bis zu 16 Spieler
-- Jede Signaturfarbe nur einmal, jeder Spieler bekommt ein Haus
-- Server prüft jede Bewegung (Tempo, Wände) – kein Teleportieren, kein Durch-Wände-Laufen
-- Text-Chat mit Spam-Schutz, Host-Wechsel, Reconnect innerhalb von 60 s
-- Nacht-Vorschau mit Taste **N**
+**Ablauf:** Lobby → Rollenkarte → Tag → Dämmerung (nach Hause gehen) → Nacht (Wölfe jagen) → Morgen-Versammlung → Diskussion → Abstimmung → Ergebnis → nächster Tag … bis eine Seite gewinnt.
 
-Steuerung PC: `WASD` laufen · `Shift` sprinten · `C` schleichen · `T` Chat · `Tab` Spielerliste · `Esc` Maus freigeben
+- **Rollen:** Dorfbewohner, Seher (prüft nachts einen Spieler), Wächter (verbarrikadiert nachts ein Haus), Wolf
+- **Nacht:** Wer zu Hause ist, ist nur durch Aufbrechen der Tür (3 s, laut) angreifbar. Wer draußen bleibt, kann direkt angegriffen werden. Getötet wird **nur nachts**.
+- **Wölfe** verwandeln sich nachts und sind für andere anonym (Name unsichtbar, auch im Netzwerkverkehr).
+- **Glocke** am Marktplatz: Notfall-Meeting, 1× pro Spieler
+- **Abstimmung** mit Überspringen, Gleichstand = niemand fliegt, Rolle wird optional aufgedeckt
+- **Geister:** Tote sehen alles, laufen durch Wände und schreiben nur mit anderen Geistern
+- **Chat-Kanäle:** nachts schreiben nur die Wölfe untereinander
+- **Bots** zum Auffüllen und Testen (Host: `Tab` → „+ Bot“)
+- **Host-Einstellungen:** Tempo (Klassisch/Schnell/Anfänger), Anzahl Wölfe, Seher/Wächter an/aus, Rollenaufdeckung, anonyme Abstimmung
+- **Sieg:** Dorf, wenn alle Wölfe weg sind · Wölfe, wenn sie so viele sind wie der Rest
+
+Steuerung PC: `WASD` laufen · `Shift` sprinten · `C` schleichen · `E` benutzen (Glocke, Haustür) · `F` Fähigkeit / Angriff · `T` Chat · `Tab` Spieler & Start · `Esc` Maus freigeben
+Handy: Joystick links, Wischen rechts, Knöpfe E / F / Sprint / Schleichen / Chat
 
 ## Technik
 
@@ -47,9 +53,12 @@ Hinweis Free-Plan: Der Dienst schläft nach ca. 15 Minuten ohne Besucher ein; de
 npm install
 npm run dev        # Client auf http://localhost:5173, Server auf :3000
 npm run build && npm start   # Produktionsmodus auf http://localhost:3000
-npm test           # Multiplayer-Test mit Bots gegen den laufenden Server
+npm test           # Multiplayer-Test gegen den laufenden Server
+npm run test:rules # Regeltests (Töten, Häuser, Wächter, Seher, Abstimmung, Sieg)
+DECEPTION_TEST=1 npm start   # Server mit 2-Sekunden-Phasen, dann:
+npm run test:game  # komplette Runde mit Bots
 ```
 
 ## Nächster Meilenstein
 
-Kern-Spielschleife: Rollen (Dorfbewohner, Seher, Wächter, Wolf), Tag → Dämmerung → Nacht, Kills nur nachts, Leichen melden, Glocke, Meeting mit Abstimmung, Siegbedingungen.
+Aufgaben & Sabotagen: Welt- und UI-Aufgaben mit Dorf-Fortschritt (zweite Siegbedingung fürs Dorf), Fake-Aufgaben für Wölfe, Sabotagen (Licht, Nebel, Türen, vergifteter Brunnen).
