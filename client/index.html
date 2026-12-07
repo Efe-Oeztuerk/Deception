@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#1b1f2a" />
+    <title>DECEPTION – Wer ist der Wolf?</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div id="game"></div>
+
+    <!-- Hauptmenü -->
+    <section id="menu" class="screen">
+      <div class="menu-card">
+        <h1 class="logo">DECEPTION</h1>
+        <p class="tagline">Ein Dorf. Ein Rudel. Niemand ist sicher.</p>
+        <label class="field">
+          <span>Dein Name</span>
+          <input id="name-input" maxlength="16" autocomplete="nickname" placeholder="z. B. Efe" />
+        </label>
+        <button id="btn-create" class="btn primary">Lobby erstellen</button>
+        <div class="join-row">
+          <input id="code-input" maxlength="4" placeholder="CODE" autocapitalize="characters" />
+          <button id="btn-join" class="btn">Beitreten</button>
+        </div>
+        <p id="menu-error" class="error" role="alert"></p>
+        <p class="hint">Mindestens 6 Spieler für eine Runde · bis zu 16</p>
+      </div>
+      <footer class="version">Meilenstein 1 · Dorf & Lobby</footer>
+    </section>
+
+    <!-- HUD -->
+    <section id="hud" class="hidden">
+      <div class="hud-top-left">
+        <div class="lobby-code">Lobby <b id="hud-code">----</b> <button id="btn-copy" class="chip">Link kopieren</button></div>
+        <div id="hud-zone" class="zone">Marktplatz</div>
+      </div>
+      <div class="hud-top-center">
+        <div class="phase"><span id="hud-phase-icon">☀</span> <span id="hud-phase">Lobby – warte auf Spieler</span></div>
+      </div>
+      <div class="hud-top-right">
+        <button id="btn-players" class="chip">Spieler <b id="hud-count">1</b>/16</button>
+        <button id="btn-menu" class="chip">Menü</button>
+      </div>
+      <div class="crosshair"></div>
+      <div class="stamina"><div id="stamina-fill"></div></div>
+      <div id="chat" class="chat">
+        <div id="chat-log" class="chat-log"></div>
+        <input id="chat-input" class="chat-input hidden" maxlength="200" placeholder="Nachricht … (Enter)" />
+      </div>
+      <div id="help" class="help">WASD laufen · Shift sprinten · C schleichen · T Chat · Tab Spieler · N Nacht-Vorschau</div>
+
+      <!-- Touch-Steuerung -->
+      <div id="touch-ui" class="touch hidden">
+        <div id="stick-base" class="stick-base hidden"><div id="stick-knob" class="stick-knob"></div></div>
+        <button id="btn-sprint" class="touch-btn sprint">Sprint</button>
+        <button id="btn-sneak" class="touch-btn sneak">Schleichen</button>
+        <button id="btn-chat" class="touch-btn chatbtn">Chat</button>
+      </div>
+    </section>
+
+    <!-- Klick zum Spielen (Pointer Lock) -->
+    <section id="click-to-play" class="overlay hidden">
+      <div class="overlay-card">
+        <h2>Klicken zum Weiterspielen</h2>
+        <p>Maus bewegt die Kamera · Esc gibt die Maus frei</p>
+      </div>
+    </section>
+
+    <!-- Spielerliste -->
+    <section id="players-panel" class="panel hidden">
+      <h3>Spieler im Dorf</h3>
+      <ul id="players-list"></ul>
+      <p class="hint">Rollen, Tag/Nacht und Abstimmungen kommen im nächsten Meilenstein.</p>
+      <button id="btn-close-players" class="btn small">Schließen</button>
+    </section>
+
+    <!-- Pausenmenü -->
+    <section id="pause" class="overlay hidden">
+      <div class="overlay-card">
+        <h2>Menü</h2>
+        <label class="field">
+          <span>Maus-Empfindlichkeit <b id="sens-val"></b></span>
+          <input id="sens" type="range" min="0.3" max="3" step="0.1" value="1" />
+        </label>
+        <label class="field">
+          <span>Sichtfeld (FOV) <b id="fov-val"></b></span>
+          <input id="fov" type="range" min="70" max="110" step="1" value="80" />
+        </label>
+        <label class="check"><input id="bob" type="checkbox" checked /> Kopfwackeln</label>
+        <label class="check"><input id="shadows" type="checkbox" checked /> Schatten</label>
+        <button id="btn-resume" class="btn primary">Weiterspielen</button>
+        <button id="btn-leave" class="btn danger">Lobby verlassen</button>
+      </div>
+    </section>
+
+    <div id="toast" class="toast hidden"></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

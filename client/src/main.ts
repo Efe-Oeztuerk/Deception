@@ -1,0 +1,280 @@
+// Einstieg: Menü, Verbindung zum Server, HUD und Chat.
+
+import { io, type Socket } from 'socket.io-client';
+import { PLAYER_COLORS } from '../../shared/constants';
+import type {
+  ChatMsg, ClientToServer, JoinResponse, JoinResult, RosterEntry, ServerToClient,
+} from '../../shared/protocol';
+import { Game } from './game';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+const socket: Socket<ServerToClient, ClientToServer> = io({ transports: ['websocket', 'polling'] });
+
+const SESSION_KEY = 'deception.session';
+const NAME_KEY = 'deception.name';
+const SETTINGS_KEY = 'deception.settings';
+
+interface Session { code: string; token: string }
+let session: Session | null = loadJSON<Session>(SESSION_KEY, sessionStorage);
+let selfId = '';
+let roster: RosterEntry[] = [];
+let inGame = false;
+
+const game = new Game($('game'), {
+  sendInput: (m) => socket.volatile.emit('input', m),
+  onZone: (name) => { $('hud-zone').textContent = name; },
+  onStamina: (f) => {
+    $('stamina-fill').style.width = `${Math.round(f * 100)}%`;
+    ($('stamina-fill').parentElement as HTMLElement).style.opacity = f >= 0.999 ? '0' : '1';
+  },
+});
+
+// ---------- Einstellungen ----------
+interface Settings { sens: number; fov: number; bob: boolean; shadows: boolean }
+const settings: Settings = { sens: 1, fov: 80, bob: true, shadows: true, ...loadJSON<Settings>(SETTINGS_KEY, localStorage) };
+function applySettings() {
+  game.input.sensitivity = settings.sens;
+  game.setFov(settings.fov);
+  game.bobEnabled = settings.bob;
+  game.setShadows(settings.shadows);
+  ($('sens') as HTMLInputElement).value = String(settings.sens);
+  ($('fov') as HTMLInputElement).value = String(settings.fov);
+  ($('bob') as HTMLInputElement).checked = settings.bob;
+  ($('shadows') as HTMLInputElement).checked = settings.shadows;
+  $('sens-val').textContent = settings.sens.toFixed(1);
+  $('fov-val').textContent = `${settings.fov}°`;
+  saveJSON(SETTINGS_KEY, settings, localStorage);
+}
+$('sens').addEventListener('input', (e) => { settings.sens = Number((e.target as HTMLInputElement).value); applySettings(); });
+$('fov').addEventListener('input', (e) => { settings.fov = Number((e.target as HTMLInputElement).value); applySettings(); });
+$('bob').addEventListener('change', (e) => { settings.bob = (e.target as HTMLInputElement).checked; applySettings(); });
+$('shadows').addEventListener('change', (e) => { settings.shadows = (e.target as HTMLInputElement).checked; applySettings(); });
+applySettings();
+
+// ---------- Menü ----------
+const nameInput = $('name-input') as HTMLInputElement;
+const codeInput = $('code-input') as HTMLInputElement;
+nameInput.value = localStorage.getItem(NAME_KEY) ?? '';
+const urlCode = new URLSearchParams(location.search).get('code');
+if (urlCode) codeInput.value = urlCode.toUpperCase().slice(0, 4);
+
+function menuError(msg: string) { $('menu-error').textContent = msg; }
+function getName(): string | null {
+  const n = nameInput.value.trim();
+  if (!n) { menuError('Bitte gib zuerst einen Namen ein.'); nameInput.focus(); return null; }
+  localStorage.setItem(NAME_KEY, n);
+  return n;
+}
+
+$('btn-create').addEventListener('click', () => {
+  const name = getName();
+  if (!name) return;
+  menuError('');
+  socket.emit('create', { name }, handleJoin);
+});
+$('btn-join').addEventListener('click', join);
+codeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
+nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') (codeInput.value ? join() : $('btn-create').click()); });
+function join() {
+  const name = getName();
+  if (!name) return;
+  const code = codeInput.value.trim().toUpperCase();
+  if (code.length !== 4) { menuError('Der Lobby-Code hat 4 Zeichen.'); return; }
+  menuError('');
+  socket.emit('join', { code, name }, handleJoin);
+}
+
+function handleJoin(r: JoinResponse) {
+  if (!r.ok) {
+    menuError(r.error);
+    if (session) { session = null; sessionStorage.removeItem(SESSION_KEY); }
+    showMenu();
+    return;
+  }
+  enterGame(r);
+}
+
+function enterGame(r: JoinResult) {
+  selfId = r.selfId;
+  session = { code: r.code, token: r.token };
+  saveJSON(SESSION_KEY, session, sessionStorage);
+  history.replaceState(null, '', `?code=${r.code}`);
+  $('hud-code').textContent = r.code;
+  $('menu').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  if (game.input.isTouch) $('touch-ui').classList.remove('hidden');
+  if (!inGame) $('chat-log').innerHTML = '';
+  inGame = true;
+  game.start(r.selfId, r.spawn);
+  updateRoster(r.roster);
+  if (!game.input.isTouch && !game.input.locked) $('click-to-play').classList.remove('hidden');
+}
+
+function showMenu() {
+  inGame = false;
+  game.stop();
+  $('menu').classList.remove('hidden');
+  $('hud').classList.add('hidden');
+  $('click-to-play').classList.add('hidden');
+  $('pause').classList.add('hidden');
+  $('players-panel').classList.add('hidden');
+  history.replaceState(null, '', location.pathname);
+}
+
+// ---------- Socket-Ereignisse ----------
+socket.on('connect', () => {
+  if (session) socket.emit('rejoin', session, handleJoin);
+});
+socket.on('disconnect', () => { if (inGame) toast('Verbindung verloren – versuche es erneut …'); });
+socket.on('roster', updateRoster);
+socket.on('snap', (s) => game.applySnapshot(s));
+socket.on('correct', (c) => game.applyCorrection(c));
+socket.on('chat', addChat);
+
+function updateRoster(r: RosterEntry[]) {
+  roster = r;
+  game.applyRoster(r);
+  $('hud-count').textContent = String(r.filter((p) => p.connected).length);
+  const list = $('players-list');
+  list.innerHTML = '';
+  for (const p of r) {
+    const c = PLAYER_COLORS[p.colorId];
+    const li = document.createElement('li');
+    if (!p.connected) li.classList.add('offline');
+    const sw = document.createElement('span');
+    sw.className = 'swatch';
+    sw.style.background = c.hex;
+    sw.textContent = c.symbol;
+    const name = document.createElement('span');
+    name.textContent = `${p.name}${p.id === selfId ? ' (du)' : ''}`;
+    if (p.id === selfId) name.classList.add('you');
+    const extra = document.createElement('span');
+    extra.style.marginLeft = 'auto';
+    extra.style.color = 'var(--muted)';
+    extra.textContent = `${p.isHost ? '👑 ' : ''}Haus ${p.houseId + 1}${p.connected ? '' : ' · getrennt'}`;
+    li.append(sw, name, extra);
+    list.append(li);
+  }
+  const connected = r.filter((p) => p.connected).length;
+  $('hud-phase').textContent = connected >= 6
+    ? 'Lobby – genug Spieler für eine Runde'
+    : `Lobby – noch ${6 - connected} Spieler bis zum Start`;
+}
+
+// ---------- Chat ----------
+const chatInput = $('chat-input') as HTMLInputElement;
+function addChat(m: ChatMsg) {
+  const div = document.createElement('div');
+  if (m.system) {
+    div.className = 'sys';
+    div.textContent = m.text;
+  } else {
+    const who = document.createElement('b');
+    const c = PLAYER_COLORS[m.colorId];
+    who.style.color = c?.hex ?? '#fff';
+    who.textContent = `${c?.symbol ?? ''} ${m.name}: `;
+    div.append(who, document.createTextNode(m.text));
+  }
+  const log = $('chat-log');
+  log.append(div);
+  while (log.children.length > 40) log.firstChild?.remove();
+}
+function openChat() {
+  chatInput.classList.remove('hidden');
+  $('chat').classList.add('open');
+  game.input.enabled = false;
+  game.input.clearKeys();
+  if (document.pointerLockElement) document.exitPointerLock();
+  setTimeout(() => chatInput.focus(), 0);
+}
+function closeChat() {
+  chatInput.value = '';
+  chatInput.classList.add('hidden');
+  $('chat').classList.remove('open');
+  game.input.enabled = true;
+  chatInput.blur();
+  if (!game.input.isTouch) game.input.requestLock();
+}
+chatInput.addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.key === 'Enter') {
+    const t = chatInput.value.trim();
+    if (t) socket.emit('chat', t);
+    closeChat();
+  } else if (e.key === 'Escape') closeChat();
+});
+$('btn-chat').addEventListener('click', openChat);
+
+// ---------- Tastatur im Spiel ----------
+window.addEventListener('keydown', (e) => {
+  if (!inGame || document.activeElement === chatInput) return;
+  if (e.code === 'KeyT' || e.code === 'Enter') { e.preventDefault(); openChat(); }
+  if (e.code === 'Tab') { e.preventDefault(); $('players-panel').classList.toggle('hidden'); }
+  if (e.code === 'KeyN') toast(game.toggleNightPreview() ? 'Nacht-Vorschau an' : 'Tag');
+});
+
+// ---------- Pointer Lock / Pause ----------
+const canvas = game.renderer.domElement;
+$('click-to-play').addEventListener('click', () => game.input.requestLock());
+canvas.addEventListener('click', () => { if (inGame && !game.input.locked) game.input.requestLock(); });
+document.addEventListener('pointerlockchange', () => {
+  if (!inGame || game.input.isTouch) return;
+  const locked = game.input.locked;
+  const chatOpen = !chatInput.classList.contains('hidden');
+  const paused = !$('pause').classList.contains('hidden');
+  $('click-to-play').classList.toggle('hidden', locked || chatOpen || paused);
+});
+$('btn-menu').addEventListener('click', openPause);
+function openPause() {
+  if (document.pointerLockElement) document.exitPointerLock();
+  $('pause').classList.remove('hidden');
+  $('click-to-play').classList.add('hidden');
+  game.input.enabled = false;
+}
+$('btn-resume').addEventListener('click', () => {
+  $('pause').classList.add('hidden');
+  game.input.enabled = true;
+  game.input.requestLock();
+});
+$('btn-leave').addEventListener('click', () => {
+  socket.emit('leave');
+  session = null;
+  sessionStorage.removeItem(SESSION_KEY);
+  showMenu();
+});
+$('btn-players').addEventListener('click', () => $('players-panel').classList.toggle('hidden'));
+$('btn-close-players').addEventListener('click', () => $('players-panel').classList.add('hidden'));
+$('btn-copy').addEventListener('click', async () => {
+  const link = `${location.origin}/?code=${session?.code ?? ''}`;
+  try { await navigator.clipboard.writeText(link); toast('Einladungslink kopiert'); }
+  catch { toast(link); }
+});
+
+// Touch-Knöpfe
+const sprintBtn = $('btn-sprint'), sneakBtn = $('btn-sneak');
+sprintBtn.addEventListener('touchstart', (e) => { e.preventDefault(); game.input.touchSprint = !game.input.touchSprint; game.input.touchSneak = false; syncTouchBtns(); });
+sneakBtn.addEventListener('touchstart', (e) => { e.preventDefault(); game.input.touchSneak = !game.input.touchSneak; game.input.touchSprint = false; syncTouchBtns(); });
+function syncTouchBtns() {
+  sprintBtn.classList.toggle('active', game.input.touchSprint);
+  sneakBtn.classList.toggle('active', game.input.touchSneak);
+}
+
+// ---------- Helfer ----------
+let toastTimer = 0;
+function toast(text: string) {
+  const t = $('toast');
+  t.textContent = text;
+  t.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => t.classList.add('hidden'), 2500);
+}
+function loadJSON<T>(key: string, store: Storage): T | null {
+  try { const v = store.getItem(key); return v ? (JSON.parse(v) as T) : null; } catch { return null; }
+}
+function saveJSON(key: string, v: unknown, store: Storage) {
+  try { store.setItem(key, JSON.stringify(v)); } catch { /* privater Modus */ }
+}
+
+// Für automatische Tests
+(window as unknown as { __deception: unknown }).__deception = { game, socket, get roster() { return roster; } };
